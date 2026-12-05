@@ -14,13 +14,16 @@ A plugin marketplace for Claude Code.
 │       │   └── plugin.json   # plugin metadata
 │       ├── skills/           # <name>/SKILL.md
 │       ├── agents/           # subagents (*.md)
+│       ├── hooks/            # hooks.json and files it uses
 │       └── output-styles/    # output styles (*.md)
 └── README.md
 ```
 
 ## Plugins
 
-No plugins yet.
+| Name | What it does |
+| --- | --- |
+| `clear-output` | A `SessionStart` hook injects output rules into every session (also after `/clear`, resume and compaction): lead with the answer, no preamble or closers, and end work reports with short bullet lists of what was done, the limits or problems, and what comes next. Enabling the plugin turns it on; disable the plugin to turn it off. Derived from [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd) (MIT) |
 
 ## Install with Claude Code
 
