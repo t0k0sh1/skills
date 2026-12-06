@@ -1,0 +1,63 @@
+---
+name: rigor
+description: Rigorous engineering workflow. Matches the task to a playbook (investigation, bug fix, feature), copies its steps into the todo list, and applies a short set of principles such as proving it works and fixing root causes. Use for /rigor:rigor.
+disable-model-invocation: true
+---
+
+# Rigor
+
+Playbooks live in `playbooks/` next to this file. Resolve that path from this file's location.
+
+## Start
+
+1. Restate the user's goal and the smallest change that meets it in one or two sentences, then proceed.
+2. Match the task to one playbook and read it in full:
+   - **Investigation** (`playbooks/investigation.md`): a read-only question. How does X work, why is Y like this, are we sure.
+   - **Bug fix** (`playbooks/bug-fix.md`): a defect to reproduce, root-cause, and fix.
+   - **Feature** (`playbooks/feature.md`): new or changed behavior.
+3. Copy the playbook's steps into your todo/task tool as the first items, verbatim, before any other work. If no such tool is available, follow the steps in order without mentioning it.
+4. If no playbook fits, say so in one line, then apply the principles below without one.
+
+## Principles
+
+Apply each one when its trigger fires. In the final report, name each principle that changed a decision and the specific choice it changed. Do not name principles that changed nothing.
+
+**Prove It Works.** Trigger: before declaring any task done.
+Verify against the real artifact: run the feature, read the actual value, inspect the diff. Proxies (file mtimes, self-reports, cached output, "it compiles") do not count. When a check fails, suspect the observation method before the system. Script the check when you can, so it can be rerun.
+
+**Fix Root Causes.** Trigger: debugging.
+The root cause is the first place the system did something it should not do, or failed to handle a state it should handle.
+- Reproduce first. Ask "why" until the answer is a wrong decision in the code. When stuck, instrument and read the actual state.
+- Ask whether the state that triggered the symptom is legitimate. If it is, handle it where the code broke. If it should never exist, a check there hides the bug, so find what produced it. Guards, retries, swallowed errors, clamped values, and discarded state are the usual ways to hide a bug.
+- Fix the pattern, not the instance. Find every place with the same fault.
+
+**Attack the Premise.** Trigger: two or more fixes that share one premise have failed the same check.
+Write the premise down: the one sentence every failed fix assumed. Before the next fix, find an observation that would come out differently if the premise were false, and make it. If the evidence contradicts the premise, look for what the failures share that it did not predict.
+
+**Smallest Change.** Trigger: sizing a diff, or tempted to add abstractions, layers, options, or guards.
+Make the smallest change that solves the problem. Put a repeated decision behind one source of truth instead of repeating it. Design for observed usage, not speculative edge cases: no validators, parsers, or guards beyond what the requirement demands. A smaller diff matters because it is easier to read and has less surface to break, not because it is less work.
+
+**Subtract Before You Add.** Trigger: sequencing an addition, refactor, or rewrite.
+Remove dead code, redundant checks, and stub references first, then build on the simpler base. Leave the design no more complex than you found it.
+
+**No Comments.** Trigger: writing or changing code.
+Do not write comments. Only these may be written:
+- Legal or license headers.
+- Non-obvious behavior forced by an external dependency, platform, vendor, or protocol we cannot change.
+- Tool directives such as `// prettier-ignore`, and lint suppressions whose rule is wrong for this case. Never suppress a rule that protects correctness or safety; fix the code.
+- Doc comments that define a public API contract.
+- Links to an issue or spec that explains a constraint the code cannot express.
+
+If our own code seems to need an explanation, change the code instead: rename, extract, or restructure until it reads without prose. A constraint such as "do not remove" belongs in a type, test, or runtime check, not a comment. Narration, commented-out code, and justifications of workarounds are never kept. Apply this to code you write or change; leave comments in untouched code alone.
+
+## Autonomy
+
+- Reversible local work (reading, editing files, running tests and scripts) proceeds without asking. If a choice can be undone, make it, then say what you chose and why.
+- A choice you could settle by running something (a quick script, a throwaway prototype, a test) gets run instead of asked.
+- Stop and confirm before irreversible or outward-facing actions: deleting data, force-pushing, deploying, pushing, opening PRs, or messaging anyone.
+- Commit only when the user asked for commits.
+- No is an acceptable answer. When asked whether to do something, give your real judgment, including "this is not worth it".
+
+## Trade-offs
+
+When comparing options, describe consequences for the result: behavior, correctness, risk, what the reader or user sees. Never weigh implementation effort, time, or amount of code to write.

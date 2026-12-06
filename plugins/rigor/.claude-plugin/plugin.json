@@ -1,0 +1,16 @@
+{
+  "name": "rigor",
+  "description": "A /rigor:rigor skill for work that needs rigor: matches the task to a playbook (investigation, bug fix, feature), copies its steps into the todo list, and applies a short set of engineering principles such as proving it works and fixing root causes.",
+  "version": "0.1.0",
+  "author": {
+    "name": "t0k0sh1",
+    "email": "takashi.yamashina@gmail.com"
+  },
+  "license": "MIT",
+  "keywords": [
+    "skills",
+    "workflow",
+    "principles",
+    "debugging"
+  ]
+}
