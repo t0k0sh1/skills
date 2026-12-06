@@ -26,6 +26,37 @@ A plugin marketplace for Claude Code.
 | `clear-output` | A `SessionStart` hook injects output rules into every session (also after `/clear`, resume and compaction): lead with the answer, no preamble or closers, and end work reports with short bullet lists of what was done, the limits or problems, and what comes next. Enabling the plugin turns it on; disable the plugin to turn it off. Derived from [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd) (MIT) |
 | `rigor` | `/rigor:rigor` runs work that needs rigor: it matches the task to a playbook (investigation, bug fix, feature), copies the steps into the todo list, and applies a short set of principles (prove it works, fix root causes, attack the premise, smallest change, subtract before you add, no comments). `/rigor:no-comments` removes comments from changed code (or named files), keeping only license headers, external-dependency gotchas, tool directives, public API docs, and issue or spec links, and reshapes code that needed a comment. Both run only when invoked. Derived from [cursor/plugins pstack](https://github.com/cursor/plugins/tree/main/pstack) (MIT) |
 
+## Workflow
+
+`rigor` is the entry point for doing the work. Claude Code's built-in commands handle finishing and shipping it. For a feature or bug fix:
+
+```
+/rigor:rigor <task>     do the work, following the playbook
+/rigor:no-comments      remove comments, reshape code that needed one
+/simplify               apply reuse, simplification, and efficiency cleanups
+/code-review            find correctness bugs (--fix applies them)
+/security-review        only when auth, input handling, or secrets changed
+/ship                   commit, push, open the PR, handle review until merged
+```
+
+Why this order:
+
+- `/rigor:no-comments` runs before `/simplify` because it can extract functions or constants to replace a comment; `/simplify` then trims any extraction that went too far.
+- `/code-review` runs after every step that rewrites code, so it reviews the final code.
+- `/ship` comes last because it commits and pushes. It runs its own review; for important changes, run `/code-review` first anyway.
+
+Other situations:
+
+| Situation | Use |
+| --- | --- |
+| A question, no change | `/rigor:rigor` alone (investigation playbook). Skip the finishing steps. |
+| Choose an approach before building | `/rigor:rigor` as an investigation, then call it again for the feature. For a large feature, agree on the design in plan mode first. |
+| A PR already exists | `/steward` instead of `/ship`: it handles CI failures and review comments only. |
+| Long or unattended work | Combine with `/loop`. |
+| After `/clear` | Call `/rigor:rigor` again; the clear removes its instructions. |
+
+Avoid running another bug-fix or TDD skill in the same session as `/rigor:rigor`: their steps compete with the playbook's. `/simplify` does not know the no-comments rule; if it adds comments, run `/rigor:no-comments` once more at the end.
+
 ## Install with Claude Code
 
 From a terminal:
