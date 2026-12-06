@@ -24,7 +24,7 @@ A plugin marketplace for Claude Code.
 | Name | What it does |
 | --- | --- |
 | `clear-output` | A `SessionStart` hook injects output rules into every session (also after `/clear`, resume and compaction): lead with the answer, no preamble or closers, and end work reports with short bullet lists of what was done, the limits or problems, and what comes next. Enabling the plugin turns it on; disable the plugin to turn it off. Derived from [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd) (MIT) |
-| `rigor` | `/rigor:rigor` runs work that needs rigor: it matches the task to a playbook (investigation, bug fix, feature), copies the steps into the todo list, and applies a short set of principles (prove it works, fix root causes, attack the premise, smallest change, subtract before you add, no comments). `/rigor:no-comments` removes comments from changed code (or named files), keeping only license headers, external-dependency gotchas, tool directives, public API docs, and issue or spec links, and reshapes code that needed a comment. Both run only when invoked. Derived from [cursor/plugins pstack](https://github.com/cursor/plugins/tree/main/pstack) (MIT) |
+| `rigor` | `/rigor:rigor` runs work that needs rigor: it matches the task to a playbook (investigation, bug fix, feature, grill me), interviews you first when a bug fix or feature leaves your intent open, copies the steps into the todo list, and applies a short set of principles (prove it works, fix root causes, attack the premise, smallest change, subtract before you add, no comments). `/rigor:no-comments` removes comments from changed code (or named files), keeping only license headers, external-dependency gotchas, tool directives, public API docs, and issue or spec links, and reshapes code that needed a comment. Both run only when invoked. Derived from [cursor/plugins pstack](https://github.com/cursor/plugins/tree/main/pstack) and [mattpocock/skills](https://github.com/mattpocock/skills) grilling (MIT) |
 
 ## Workflow
 
@@ -50,6 +50,7 @@ Other situations:
 | Situation | Use |
 | --- | --- |
 | A question, no change | `/rigor:rigor` alone (investigation playbook). Skip the finishing steps. |
+| Pin down what to build before any work | `/rigor:rigor grill me on <plan>`. Bug fix and feature also start with these questions on their own when your intent is unclear. |
 | Choose an approach before building | `/rigor:rigor` as an investigation, then call it again for the feature. For a large feature, agree on the design in plan mode first. |
 | A PR already exists | `/steward` instead of `/ship`: it handles CI failures and review comments only. |
 | Long or unattended work | Combine with `/loop`. |

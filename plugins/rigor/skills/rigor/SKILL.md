@@ -1,6 +1,6 @@
 ---
 name: rigor
-description: Rigorous engineering workflow. Matches the task to a playbook (investigation, bug fix, feature), copies its steps into the todo list, and applies a short set of principles such as proving it works and fixing root causes. Use for /rigor:rigor.
+description: Rigorous engineering workflow. Matches the task to a playbook (investigation, bug fix, feature, grill me), interviews the user first when intent is unclear, copies its steps into the todo list, and applies a short set of principles such as proving it works and fixing root causes. Use for /rigor:rigor.
 disable-model-invocation: true
 ---
 
@@ -15,8 +15,10 @@ Playbooks live in `playbooks/` next to this file. Resolve that path from this fi
    - **Investigation** (`playbooks/investigation.md`): a read-only question. How does X work, why is Y like this, are we sure.
    - **Bug fix** (`playbooks/bug-fix.md`): a defect to reproduce, root-cause, and fix.
    - **Feature** (`playbooks/feature.md`): new or changed behavior.
-3. Copy the playbook's steps into your todo/task tool as the first items, verbatim, before any other work. If no such tool is available, follow the steps in order without mentioning it.
-4. If no playbook fits, say so in one line, then apply the principles below without one.
+   - **Grill me** (`playbooks/grill-me.md`): the user wants to pin down or stress-test what to build before any work.
+3. If you matched Bug fix or Feature and the request leaves open a decision only the user can make (what to build, how it should behave, what is in scope) and the answer would change what gets built, run Grill me first as a pre-stage. Facts you can look up and details that can safely change later do not count.
+4. State the playbook you chose in one line, then copy its steps into your todo/task tool as the first items, verbatim, before any other work. If no such tool is available, follow the steps in order without mentioning it.
+5. If no playbook fits, say so in one line, then apply the principles below without one.
 
 ## Principles
 
@@ -48,6 +50,7 @@ If our own code seems to need an explanation, change the code instead: rename, e
 ## Autonomy
 
 - Reversible local work (reading, editing files, running tests and scripts) proceeds without asking. If a choice can be undone, make it, then say what you chose and why.
+- Questions about the user's intent go through the Grill me playbook, not ad hoc.
 - A choice you could settle by running something (a quick script, a throwaway prototype, a test) gets run instead of asked.
 - Stop and confirm before irreversible or outward-facing actions: deleting data, force-pushing, deploying, pushing, opening PRs, or messaging anyone.
 - Commit only when the user asked for commits.
