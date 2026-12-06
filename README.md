@@ -24,7 +24,7 @@ A plugin marketplace for Claude Code.
 | Name | What it does |
 | --- | --- |
 | `clear-output` | A `SessionStart` hook injects output rules into every session (also after `/clear`, resume and compaction): lead with the answer, no preamble or closers, and end work reports with short bullet lists of what was done, the limits or problems, and what comes next. Enabling the plugin turns it on; disable the plugin to turn it off. Derived from [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd) (MIT) |
-| `rigor` | `/rigor:rigor` runs work that needs rigor: it matches the task to a playbook (investigation, bug fix, feature), copies the steps into the todo list, and applies a short set of principles (prove it works, fix root causes, attack the premise, smallest change, subtract before you add, no comments). Runs only when invoked. Derived from [cursor/plugins pstack](https://github.com/cursor/plugins/tree/main/pstack) (MIT) |
+| `rigor` | `/rigor:rigor` runs work that needs rigor: it matches the task to a playbook (investigation, bug fix, feature), copies the steps into the todo list, and applies a short set of principles (prove it works, fix root causes, attack the premise, smallest change, subtract before you add, no comments). `/rigor:no-comments` removes comments from changed code (or named files), keeping only license headers, external-dependency gotchas, tool directives, public API docs, and issue or spec links, and reshapes code that needed a comment. Both run only when invoked. Derived from [cursor/plugins pstack](https://github.com/cursor/plugins/tree/main/pstack) (MIT) |
 
 ## Install with Claude Code
 

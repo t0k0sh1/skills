@@ -41,12 +41,7 @@ Make the smallest change that solves the problem. Put a repeated decision behind
 Remove dead code, redundant checks, and stub references first, then build on the simpler base. Leave the design no more complex than you found it.
 
 **No Comments.** Trigger: writing or changing code.
-Do not write comments. Only these may be written:
-- Legal or license headers.
-- Non-obvious behavior forced by an external dependency, platform, vendor, or protocol we cannot change.
-- Tool directives such as `// prettier-ignore`, and lint suppressions whose rule is wrong for this case. Never suppress a rule that protects correctness or safety; fix the code.
-- Doc comments that define a public API contract.
-- Links to an issue or spec that explains a constraint the code cannot express.
+Do not write comments. The only exceptions are the kinds on the keep list in `../no-comments/SKILL.md` (license headers, behavior forced by an external dependency, tool directives, public API doc comments, links to an issue or spec). Read that list before writing any comment. Never suppress a lint rule that protects correctness or safety; fix the code.
 
 If our own code seems to need an explanation, change the code instead: rename, extract, or restructure until it reads without prose. A constraint such as "do not remove" belongs in a type, test, or runtime check, not a comment. Narration, commented-out code, and justifications of workarounds are never kept. Apply this to code you write or change; leave comments in untouched code alone.
 

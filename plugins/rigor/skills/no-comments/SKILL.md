@@ -1,0 +1,42 @@
+---
+name: no-comments
+description: Removes comments from changed code, keeping only the kinds listed here, and reshapes code that needed a comment to be understood. Use for /rigor:no-comments.
+disable-model-invocation: true
+---
+
+# No comments
+
+Remove every comment in scope that is not on the keep list. When our own code needed a comment to be understood, change the code so it reads without one.
+
+## Keep list
+
+Only these comments survive:
+
+1. Legal or license headers.
+2. Non-obvious behavior forced by an external dependency, platform, vendor, or protocol we cannot change. Surprises in our own code are not on this list.
+3. Tool directives such as `// prettier-ignore`, and lint suppressions whose rule is wrong for this case. A suppression of a rule that protects correctness or safety is not kept.
+4. Doc comments that define a public API contract.
+5. Links to an issue or spec that explains a constraint the code cannot express.
+
+## Scope
+
+1. If the user named files or paths, the scope is every comment in them.
+2. Otherwise the scope is the comments on lines added or changed relative to the merge base with the default branch (`main` unless the repository says otherwise), including uncommitted and untracked files. Comments in unchanged lines are out of scope.
+3. State the scope in one line before changing anything.
+
+## Steps
+
+1. List every comment in scope, including docstrings, block comments, commented-out code, and lint or type-checker suppressions.
+2. Decide each one.
+   - Keep it only if it matches a keep-list item and the claim is true today. Read the nearby code first. For item 2, check that the external behavior it describes still exists on a live path.
+   - Comments marked `IMPORTANT`, `do not remove`, `fine for now`, or carrying a long justification get no special treatment: their claim must be proven like any other.
+   - When it is still unclear whether a keep-list item applies, delete it.
+3. Delete every comment that is not kept. Remove commented-out code entirely.
+4. Where a deleted comment explained our own code, change that code so it reads without the comment: rename, extract a function or constant, or restructure. Stay inside the scope. If the change would reach outside it, do not make it; report it as open instead.
+5. For a removed suppression of a correctness or safety rule, fix the code the rule flagged. If the fix is outside the scope, restore the suppression and report it as open.
+6. For a true constraint comment ("do not remove", "keep this order"), propose the smallest type, test, or runtime check that enforces it and ask before adding it. If the user declines, delete the comment and report the constraint as unenforced.
+7. Verify: run the project's existing tests, type checker, or build for the touched files. Deleting comments must not change behavior; code changes from steps 4 and 5 must keep the checks passing.
+
+Do not commit.
+
+The report must contain: the scope, the number of comments deleted, each kept comment with its keep-list item, each code change made in place of a comment, items left open, and the verification run with its result.
