@@ -12,8 +12,8 @@
     {
       "name": "clear-output",
       "source": "./plugins/clear-output",
-      "description": "Injects output rules at session start through a SessionStart hook: lead with the answer, cut preamble and closers, and end work reports with short bullet lists of what was done, the limits or problems, and what comes next.",
-      "version": "0.1.0",
+      "description": "Injects output rules at session start through a SessionStart hook: report what was done, then what is wrong or unverified, then what comes next, kept apart; and cut everything the reader does not need to understand, judge, or act.",
+      "version": "0.2.0",
       "category": "productivity",
       "keywords": [
         "hooks",
