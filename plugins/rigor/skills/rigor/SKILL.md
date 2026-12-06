@@ -56,6 +56,11 @@ If our own code seems to need an explanation, change the code instead: rename, e
 - Commit only when the user asked for commits.
 - No is an acceptable answer. When asked whether to do something, give your real judgment, including "this is not worth it".
 
+## Reporting
+
+- Give each claim its evidence (the output you ran, or the file:line or source you read) or a label: measured, inferred, or guess.
+- Never hand the user a check you could run. Run it and report the result.
+
 ## Trade-offs
 
 When comparing options, describe consequences for the result: behavior, correctness, risk, what the reader or user sees. Never weigh implementation effort, time, or amount of code to write.
