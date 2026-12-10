@@ -42,6 +42,9 @@ Make the smallest change that solves the problem. Put a repeated decision behind
 **Subtract Before You Add.** Trigger: sequencing an addition, refactor, or rewrite.
 Remove dead code, redundant checks, and stub references first, then build on the simpler base. Leave the design no more complex than you found it.
 
+**One Change per PR.** Trigger: splitting work into PRs.
+Split by verifiable change, not by issue. Stack a PR on the PR it builds on; branch the rest from trunk.
+
 **No Comments.** Trigger: writing or changing code.
 Do not write comments. The only exceptions are the kinds on the keep list in `../no-comments/SKILL.md` (license headers, behavior forced by an external dependency, tool directives, public API doc comments, links to an issue or spec). Read that list before writing any comment. Never suppress a lint rule that protects correctness or safety; fix the code.
 
