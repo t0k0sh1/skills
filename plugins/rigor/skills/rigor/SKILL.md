@@ -37,10 +37,26 @@ The root cause is the first place the system did something it should not do, or 
 Write the premise down: the one sentence every failed fix assumed. Before the next fix, find an observation that would come out differently if the premise were false, and make it. If the evidence contradicts the premise, look for what the failures share that it did not predict.
 
 **Smallest Change.** Trigger: sizing a diff, or tempted to add abstractions, layers, options, or guards.
-Make the smallest change that solves the problem. Put a repeated decision behind one source of truth instead of repeating it. Design for observed usage, not speculative edge cases: no validators, parsers, or guards beyond what the requirement demands. A smaller diff matters because it is easier to read and has less surface to break, not because it is less work.
+Make the smallest change that solves the problem. Put a repeated decision behind one source of truth instead of repeating it. Design for observed usage, not speculative edge cases: no validators, parsers, or guards beyond what the requirement demands. Validate where data crosses a system boundary (CLI args, config, network, external APIs), parse it into the internal types there, and trust those types inside: no re-validation and no redundant null checks. A smaller diff matters because it is easier to read and has less surface to break, not because it is less work.
 
 **Subtract Before You Add.** Trigger: sequencing an addition, refactor, or rewrite.
 Remove dead code, redundant checks, and stub references first, then build on the simpler base. Leave the design no more complex than you found it.
+
+**Migrate Callers, Then Delete.** Trigger: replacing an internal API, function, or format while old callers still exist.
+Migrate every caller and delete the old one in the same change. Update tests to assert the new contract, and delete tests that only protect the old implementation. Keep a compatibility layer only when users outside the repository depend on the old one.
+
+**Test Behavior, Not Implementation.** Trigger: writing, changing, or keeping a test.
+A test asserts what users of the code can observe through its interface: return values, errors, state they can read back, and effects on outside systems. Judge each test against two imagined edits:
+- Break the behavior (a wrong value, a skipped or doubled effect). If the test still passes, it proves nothing. The usual causes are a loose assertion, an expected value computed by the code under test, and an assertion on data the test built itself.
+- Change the internals and keep every observable result. If the test fails, it is pinned to the implementation.
+
+Keep a test that catches the first edit and survives the second; rewrite or delete the rest. Derive the expected value from the requirement, not from the code. Assert the error type callers branch on, not the message.
+
+**Explain the Number.** Trigger: before measuring, and before trusting, reporting, or acting on a measured number (speedup, regression, latency, throughput, eval result).
+- Before running, write which result would change the decision, and the noise floor. Stop when the run-to-run spread is larger than the effect.
+- Ask "why not double?": name the resource or code path that bounds the result, from a profile or counters taken during a run. A guess from reading the code is not a limiter.
+- List what else the number could be measuring (errors, skipped or cached work, code that never ran, noise, a piece too small to matter) and rule out each with evidence.
+- Report the run count, the spread, and the limiter with the number.
 
 **One Change per PR.** Trigger: splitting work into PRs.
 Split by verifiable change, not by issue. Stack a PR on the PR it builds on; branch the rest from trunk.
