@@ -55,6 +55,7 @@ Wait for the user's approval. The user may approve, change, or reject each row.
 - **Hook or permission**: use the `update-config` skill.
 - **Own skill**: edit the source and bump the plugin's version where its manifest has one.
 - **Overlay**: write the file described in Overlays.
+- **Skill, overlay, or CLAUDE.md text**: state the rule as an instruction, then add one concrete example of the failure it prevents, taken from the evidence. A rule without its failure mode tends to be read past.
 - **CLAUDE.md**: add the rule to the section it belongs in, in the file's existing style. If the file does not exist, create it with the rule under one heading.
 - **Memory**: follow the memory instructions in your system prompt.
 
