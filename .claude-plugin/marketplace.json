@@ -40,7 +40,7 @@
       "name": "retro",
       "source": "./plugins/retro",
       "description": "/retro:retro turns lessons from the conversation, auto memory, and stale overlays into changes at the right place: a check, a hook or permission, a skill, an overlay on another plugin's skill, CLAUDE.md, or memory. It proposes first and writes only what the user approves. Hooks inject each overlay right after the skill it amends, and flag overlays whose target skill has changed since they were written.",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "category": "productivity",
       "keywords": [
         "skills",
