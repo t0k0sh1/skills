@@ -56,6 +56,15 @@ A test asserts what users of the code can observe through its interface: return 
 
 Keep a test that catches the first edit and survives the second; rewrite or delete the rest. Derive the expected value from the requirement, not from the code. Assert the error type callers branch on, not the message.
 
+**Derive Cases From the Requirement.** Trigger: writing success criteria, or deciding which tests a change needs.
+List the cases before writing the tests. Tie each case to a line of the requirement or to an input seen in real use:
+- Each behavior the requirement names, and each branch it distinguishes.
+- The edges of each input range the requirement defines: empty, one, the limit, and one past the limit.
+- Each error that callers branch on, with an input that triggers it.
+- For each "this never happens" case, a neighboring case where it does happen. Without the pair, a test passes when the code does nothing at all.
+
+Add no case that neither the requirement nor real use reaches (Smallest Change). A coverage percentage is a proxy, not a target: a line can run without any assertion checking its result. Report the case list with the tests, and name each case left untested and why.
+
 **Explain the Number.** Trigger: before measuring, and before trusting, reporting, or acting on a measured number (speedup, regression, latency, throughput, eval result).
 - Before running, write which result would change the decision, and the noise floor. Stop when the run-to-run spread is larger than the effect.
 - Ask "why not double?": name the resource or code path that bounds the result, from a profile or counters taken during a run. A guess from reading the code is not a limiter.
