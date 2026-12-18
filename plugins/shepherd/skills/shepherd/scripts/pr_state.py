@@ -6,7 +6,8 @@ Usage: pr_state.py <pr-number> [--repo OWNER/NAME]
 Findings come from all three places reviewers write: review threads,
 review bodies, and plain PR comments. A review body or plain comment counts
 as handled once a PR comment by the authenticated user carries its ack
-marker. The authenticated user's own reviews and comments are not findings.
+marker. Comments by the authenticated user that carry an ack marker are
+shepherd's own answers, not findings.
 """
 
 import argparse
@@ -117,14 +118,15 @@ def main():
     open_reviews = []
     for r in paginated(f"repos/{repo}/pulls/{args.pr}/reviews"):
         marker = f"review:{r['id']}"
-        if r["user"]["login"] != me and (r["body"] or "").strip() and marker not in acked:
+        if (r["body"] or "").strip() and marker not in acked:
             open_reviews.append({"ack": marker, "author": r["user"]["login"],
                                  "state": r["state"], "url": r["html_url"], "body": r["body"]})
 
     open_comments = []
     for c in issue_comments:
         marker = f"issue-comment:{c['id']}@{c['updated_at']}"
-        if c["user"]["login"] == me or marker in acked:
+        own_answer = c["user"]["login"] == me and ACK_RE.search(c["body"] or "")
+        if own_answer or marker in acked:
             continue
         open_comments.append({"ack": marker, "author": c["user"]["login"],
                               "url": c["html_url"], "body": c["body"]})
