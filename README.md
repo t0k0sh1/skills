@@ -30,7 +30,7 @@ A plugin marketplace for Claude Code.
 
 ## Workflow
 
-`rigor` is the entry point for doing the work. Claude Code's built-in commands handle finishing it, and `shepherd` ships it. For a feature or bug fix:
+`rigor` is the entry point for doing the work. Claude Code's built-in commands handle finishing it, and `shepherd` takes it through review to a mergeable PR. For a feature or bug fix:
 
 ```
 /rigor:rigor <task>     do the work, following the playbook
