@@ -26,25 +26,23 @@ A plugin marketplace for Claude Code.
 | `clear-output` | A `SessionStart` hook injects output rules into every session (also after `/clear`, resume and compaction): report what was done, then what is wrong or unverified, then what comes next, without mixing them, and cut process narrative, unchanged or fine-checked details, and caveats that change nothing. Enabling the plugin turns it on; disable the plugin to turn it off. Derived from [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd) (MIT) |
 | `rigor` | `/rigor:rigor` runs work that needs rigor: it matches the task to a playbook (investigation, bug fix, feature, grill me), interviews you first when a bug fix or feature leaves your intent open, copies the steps into the todo list, and applies a short set of principles (prove it works, fix root causes, attack the premise, smallest change, subtract before you add, migrate callers then delete, test behavior not implementation, explain the number, one change per PR, no comments), and gives each claim in its replies evidence or a measured, inferred, or guess label. `/rigor:no-comments` removes comments from changed code (or named files), keeping only license headers, external-dependency gotchas, tool directives, public API docs, and issue or spec links, and reshapes code that needed a comment. Both run only when invoked. Derived from [cursor/plugins pstack](https://github.com/cursor/plugins/tree/main/pstack) and [mattpocock/skills](https://github.com/mattpocock/skills) grilling (MIT) |
 | `retro` | `/retro:retro` gathers durable lessons from the conversation, auto memory, and overlays that need review, and places each on the highest rung that can hold it: a check (lint, test, CI), a hook or permission, a skill (your own source, or an overlay on another plugin's skill), CLAUDE.md, or memory. It proposes first and writes only the rows you approve; a memory promoted to a higher rung is deleted. An overlay lives at `~/.claude/retro/overlays/<plugin>/<skill>.md` and amends that skill without forking it: hooks inject it right after the skill whenever it runs (typed or called by Claude), and at startup flag overlays whose target skill has changed since they were written. Requires `python3`. Derived from [cursor/plugins pstack](https://github.com/cursor/plugins/tree/main/pstack) reflect and correct (MIT) |
+| `shepherd` | `/shepherd:shepherd [pr]` runs `/code-review` (`high origin/<base>...HEAD`) and, when the change touches auth, secrets, external input, new network entry points, or dependencies, `/security-review`; then commits, pushes, opens the GitHub PR, and watches it on a self-paced `/loop`. It reads findings from all three places reviewers write (review threads, review bodies, plain PR comments) from people and any bot, CodeRabbit included. A finding about the PR is fixed in the PR; a valid finding outside it is put to you as fix-here or open-an-issue; a wrong one is answered with evidence. Every finding ends replied to and resolved (or acknowledged, where GitHub has no resolve). Passes never wait inside the session and the watch adds no edit restrictions, so you can answer or ask for changes at any time. Conflicts are rebased and pushed with `--force-with-lease`. It stops when two passes five minutes apart both find every finding closed, CI finished green, and the PR mergeable; if only an approving review is missing, it says so and keeps watching hourly. It never merges. Requires `gh` and `python3`. Derived from [cursor/plugins pstack](https://github.com/cursor/plugins/tree/main/pstack) babysit and opening-a-pr (MIT) |
 
 ## Workflow
 
-`rigor` is the entry point for doing the work. Claude Code's built-in commands handle finishing and shipping it. For a feature or bug fix:
+`rigor` is the entry point for doing the work. Claude Code's built-in commands handle finishing it, and `shepherd` ships it. For a feature or bug fix:
 
 ```
 /rigor:rigor <task>     do the work, following the playbook
 /rigor:no-comments      remove comments, reshape code that needed one
 /simplify               apply reuse, simplification, and efficiency cleanups
-/code-review            find correctness bugs (--fix applies them)
-/security-review        only when auth, input handling, or secrets changed
-/ship                   commit, push, open the PR, handle review until merged
+/shepherd:shepherd      review, commit, push, open the PR, close every finding
 ```
 
 Why this order:
 
 - `/rigor:no-comments` runs before `/simplify` because it can extract functions or constants to replace a comment; `/simplify` then trims any extraction that went too far.
-- `/code-review` runs after every step that rewrites code, so it reviews the final code.
-- `/ship` comes last because it commits and pushes. It runs its own review; for important changes, run `/code-review` first anyway.
+- `/shepherd:shepherd` comes last because it commits and pushes, and its `/code-review` and `/security-review` should see the final code.
 
 Other situations:
 
@@ -53,7 +51,7 @@ Other situations:
 | A question, no change | `/rigor:rigor` alone (investigation playbook). Skip the finishing steps. |
 | Pin down what to build before any work | `/rigor:rigor grill me on <plan>`. Bug fix and feature also start with these questions on their own when your intent is unclear. |
 | Choose an approach before building | `/rigor:rigor` as an investigation, then call it again for the feature. For a large feature, agree on the design in plan mode first. |
-| A PR already exists | `/steward` instead of `/ship`: it handles CI failures and review comments only. |
+| A PR already exists | `/shepherd:shepherd <pr>`: it reviews the branch again, then watches the PR. |
 | Long or unattended work | Combine with `/loop`. |
 | After `/clear` | Call `/rigor:rigor` again; the clear removes its instructions. |
 
