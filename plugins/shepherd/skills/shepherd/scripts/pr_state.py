@@ -53,8 +53,8 @@ def gh_json(*args):
 
 
 def paginated(path):
-    pages = gh_json("api", "--paginate", "--slurp", path)
-    return [item for page in pages for item in page]
+    lines = gh("api", "--paginate", path, "--jq", ".[]").splitlines()
+    return [json.loads(line) for line in lines if line.strip()]
 
 
 def review_threads(owner, name, pr):
@@ -71,15 +71,26 @@ def review_threads(owner, name, pr):
         after = data["pageInfo"]["endCursor"]
 
 
-def checks(pr, repo):
-    result = subprocess.run(
-        ["gh", "pr", "checks", str(pr), "--repo", repo, "--json", "name,state,bucket,link"],
-        capture_output=True, text=True)
-    if result.stdout.strip():
-        return json.loads(result.stdout)
-    if "no checks reported" in result.stderr:
-        return []
-    sys.exit(f"gh pr checks failed: {result.stderr.strip()}")
+FAILED = {"FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"}
+
+
+def bucket(item):
+    if item["__typename"] == "CheckRun":
+        if item["status"] != "COMPLETED":
+            return "pending"
+        return "fail" if item["conclusion"] in FAILED else "pass"
+    if item["state"] in ("PENDING", "EXPECTED"):
+        return "pending"
+    return "fail" if item["state"] in FAILED else "pass"
+
+
+def checks(rollup):
+    return [
+        {"name": item.get("name") or item.get("context"),
+         "bucket": bucket(item),
+         "link": item.get("detailsUrl") or item.get("targetUrl")}
+        for item in rollup or []
+    ]
 
 
 def main():
@@ -92,7 +103,8 @@ def main():
     owner, name = repo.split("/", 1)
     pr = gh_json("pr", "view", str(args.pr), "--repo", repo, "--json",
                  "number,url,state,isDraft,headRefName,headRefOid,baseRefName,"
-                 "mergeable,mergeStateStatus,reviewDecision")
+                 "mergeable,mergeStateStatus,reviewDecision,statusCheckRollup")
+    check_list = checks(pr.pop("statusCheckRollup"))
 
     me = gh_json("api", "user")["login"]
     issue_comments = paginated(f"repos/{repo}/issues/{args.pr}/comments")
@@ -131,9 +143,8 @@ def main():
         open_comments.append({"ack": marker, "author": c["user"]["login"],
                               "url": c["html_url"], "body": c["body"]})
 
-    check_list = checks(args.pr, repo)
     pending = [c["name"] for c in check_list if c["bucket"] == "pending"]
-    failing = [c["name"] for c in check_list if c["bucket"] in ("fail", "cancel")]
+    failing = [c["name"] for c in check_list if c["bucket"] == "fail"]
 
     blockers = []
     if pr["state"] != "OPEN":

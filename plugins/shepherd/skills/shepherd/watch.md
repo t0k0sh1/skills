@@ -6,7 +6,7 @@ Run this once per wake-up of the `/loop` started by `SKILL.md`. Read the Rules a
 
 1. Run `python3 <dir of this file>/scripts/pr_state.py <number> --repo <owner>/<repo>` and read the JSON. Run `git fetch origin <base> <branch>`.
 2. **Stop** (call `ScheduleWakeup` with `stop: true`, then report) when any of these holds:
-   - `done` is true, and the previous pass also found `done` true for the same `pr.headRefOid`. On the first `done`, schedule one confirmation pass 300 seconds later instead, so bots that start late after a push are not missed.
+   - `done` is true, and the loop prompt ends with `Confirming done at <sha>.` for the same `pr.headRefOid`. On a `done` without that line, schedule the next wake-up 300 seconds later with `Confirming done at <pr.headRefOid>.` appended to the prompt instead, so bots that start late after a push are not missed. A pass that does not find `done` drops that line from the prompt.
    - The PR is merged or closed.
    - Seven days have passed since the start timestamp in the loop prompt.
 3. **Approval only.** If `blockers` is `["approval_required"]`, tell the user once that everything else is done and the PR waits for an approving review, then keep watching at 3600-second intervals.
