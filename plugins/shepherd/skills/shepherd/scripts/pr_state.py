@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Print one pull request's review and merge state as JSON.
+
+Usage: pr_state.py <pr-number> [--repo OWNER/NAME]
+
+Findings come from all three places reviewers write: review threads,
+review bodies, and plain PR comments. A review body or plain comment counts
+as handled once a PR comment by the authenticated user carries its ack
+marker. The authenticated user's own reviews and comments are not findings.
+"""
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+
+ACK_RE = re.compile(r"<!-- shepherd-ack (\S+) -->")
+
+THREADS_QUERY = """
+query($owner: String!, $name: String!, $pr: Int!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $pr) {
+      reviewThreads(first: 100, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          id
+          isResolved
+          isOutdated
+          path
+          line
+          comments(first: 50) {
+            nodes { databaseId url body createdAt author { login } }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+
+def gh(*args):
+    result = subprocess.run(["gh", *args], capture_output=True, text=True)
+    if result.returncode != 0:
+        sys.exit(f"gh {' '.join(args)} failed: {result.stderr.strip()}")
+    return result.stdout
+
+
+def gh_json(*args):
+    return json.loads(gh(*args))
+
+
+def paginated(path):
+    pages = gh_json("api", "--paginate", "--slurp", path)
+    return [item for page in pages for item in page]
+
+
+def review_threads(owner, name, pr):
+    threads, after = [], None
+    while True:
+        args = ["api", "graphql", "-f", f"query={THREADS_QUERY}",
+                "-F", f"owner={owner}", "-F", f"name={name}", "-F", f"pr={pr}"]
+        if after:
+            args += ["-f", f"after={after}"]
+        data = gh_json(*args)["data"]["repository"]["pullRequest"]["reviewThreads"]
+        threads += data["nodes"]
+        if not data["pageInfo"]["hasNextPage"]:
+            return threads
+        after = data["pageInfo"]["endCursor"]
+
+
+def checks(pr, repo):
+    result = subprocess.run(
+        ["gh", "pr", "checks", str(pr), "--repo", repo, "--json", "name,state,bucket,link"],
+        capture_output=True, text=True)
+    if result.stdout.strip():
+        return json.loads(result.stdout)
+    if "no checks reported" in result.stderr:
+        return []
+    sys.exit(f"gh pr checks failed: {result.stderr.strip()}")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("pr", type=int)
+    parser.add_argument("--repo")
+    args = parser.parse_args()
+
+    repo = args.repo or gh_json("repo", "view", "--json", "nameWithOwner")["nameWithOwner"]
+    owner, name = repo.split("/", 1)
+    pr = gh_json("pr", "view", str(args.pr), "--repo", repo, "--json",
+                 "number,url,state,isDraft,headRefName,headRefOid,baseRefName,"
+                 "mergeable,mergeStateStatus,reviewDecision")
+
+    me = gh_json("api", "user")["login"]
+    issue_comments = paginated(f"repos/{repo}/issues/{args.pr}/comments")
+    acked = {m for c in issue_comments if c["user"]["login"] == me
+             for m in ACK_RE.findall(c["body"] or "")}
+
+    open_threads = [
+        {
+            "thread_id": t["id"],
+            "path": t["path"],
+            "line": t["line"],
+            "outdated": t["isOutdated"],
+            "reply_to_comment_id": t["comments"]["nodes"][0]["databaseId"],
+            "comments": [
+                {"author": (c["author"] or {}).get("login"), "url": c["url"], "body": c["body"]}
+                for c in t["comments"]["nodes"]
+            ],
+        }
+        for t in review_threads(owner, name, args.pr)
+        if not t["isResolved"]
+    ]
+
+    open_reviews = []
+    for r in paginated(f"repos/{repo}/pulls/{args.pr}/reviews"):
+        marker = f"review:{r['id']}"
+        if r["user"]["login"] != me and (r["body"] or "").strip() and marker not in acked:
+            open_reviews.append({"ack": marker, "author": r["user"]["login"],
+                                 "state": r["state"], "url": r["html_url"], "body": r["body"]})
+
+    open_comments = []
+    for c in issue_comments:
+        marker = f"issue-comment:{c['id']}@{c['updated_at']}"
+        if c["user"]["login"] == me or marker in acked:
+            continue
+        open_comments.append({"ack": marker, "author": c["user"]["login"],
+                              "url": c["html_url"], "body": c["body"]})
+
+    check_list = checks(args.pr, repo)
+    pending = [c["name"] for c in check_list if c["bucket"] == "pending"]
+    failing = [c["name"] for c in check_list if c["bucket"] in ("fail", "cancel")]
+
+    blockers = []
+    if pr["state"] != "OPEN":
+        blockers.append(f"pr_{pr['state'].lower()}")
+    if pr["isDraft"]:
+        blockers.append("draft")
+    if open_threads:
+        blockers.append("unresolved_threads")
+    if open_reviews or open_comments:
+        blockers.append("unanswered_comments")
+    if pending:
+        blockers.append("checks_pending")
+    if failing:
+        blockers.append("checks_failing")
+    if pr["mergeable"] == "UNKNOWN":
+        blockers.append("mergeable_unknown")
+    if pr["mergeable"] == "CONFLICTING" or pr["mergeStateStatus"] == "DIRTY":
+        blockers.append("conflict")
+    if pr["mergeStateStatus"] == "BEHIND":
+        blockers.append("behind_base")
+    if pr["mergeStateStatus"] == "BLOCKED" and not blockers:
+        blockers.append("approval_required" if pr["reviewDecision"] == "REVIEW_REQUIRED"
+                        else "blocked_by_branch_protection")
+
+    json.dump({
+        "repo": repo,
+        "pr": pr,
+        "checks": {"pending": pending, "failing": failing, "all": check_list},
+        "unresolved_threads": open_threads,
+        "unanswered_reviews": open_reviews,
+        "unanswered_comments": open_comments,
+        "blockers": blockers,
+        "done": not blockers,
+    }, sys.stdout, indent=2, ensure_ascii=False)
+    print()
+
+
+if __name__ == "__main__":
+    main()
