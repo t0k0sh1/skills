@@ -10,7 +10,7 @@ Playbooks live in `playbooks/` next to this file. Resolve that path from this fi
 
 ## Start
 
-1. Restate the user's goal and the smallest change that meets it in one or two sentences, then proceed.
+1. Restate the user's goal and the smallest change that meets it in one or two sentences, then proceed. For an investigation, the first step of its playbook replaces this one.
 2. Match the task to one playbook and read it in full:
    - **Investigation** (`playbooks/investigation.md`): a read-only question. How does X work, why is Y like this, are we sure.
    - **Bug fix** (`playbooks/bug-fix.md`): a defect to reproduce, root-cause, and fix.
