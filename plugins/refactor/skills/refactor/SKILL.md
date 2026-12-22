@@ -26,8 +26,11 @@ The structure changes; the behavior does not. Two terms run through every step:
 Read the argument in this order:
 
 1. An existing path: **existing-code mode**, and the scope is the code in that path.
-2. `<from>..<to>` where `<from>` resolves with `git rev-parse --verify <from>^{commit}`: **diff mode** for that range. An empty `<to>` means `HEAD`. A single revision that resolves the same way is read as `<rev>..HEAD`; say so in one line. If `<to>` is not the commit at `HEAD`, stop and say so, because the edits land in the working tree. If `git merge-base --is-ancestor <from> <to>` fails, use `git merge-base <from> <to>` as `<from>`, and say so.
-3. A symbol defined in the repository: **existing-code mode**, and the scope is its definition. If it matches several definitions, ask which one.
+2. `<from>..<to>` where `<from>` resolves with `git rev-parse --verify <from>^{commit}`: **diff mode** for that range. An empty `<to>` means `HEAD`. If `<to>` is not the commit at `HEAD`, stop and say so, because the edits land in the working tree. If `git merge-base --is-ancestor <from> <to>` fails, use `git merge-base <from> <to>` as `<from>`, and say so.
+3. Any other single argument: check both whether it is a symbol defined in the repository and whether it resolves as a revision the way `<from>` does in item 2.
+   - Both: ask which one is meant, and wait. Diff mode edits without approval, so a branch or tag that shares the symbol's name must not decide it.
+   - Only a symbol: **existing-code mode**, and the scope is its definition. If it matches several definitions, ask which one.
+   - Only a revision: **diff mode** for `<rev>..HEAD`, under the rules of item 2; say so in one line.
 4. No argument: **diff mode** from the merge base with the default branch. Use its remote-tracking branch (`origin/HEAD`, or `origin/<default>`) when there is one, and the local branch otherwise. Uncommitted and untracked files are included.
 
 If an argument matches none of these, stop and say so. In diff mode, the scope is the lines the diff added or changed.

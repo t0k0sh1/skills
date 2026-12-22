@@ -82,7 +82,7 @@
       "name": "refactor",
       "source": "./plugins/refactor",
       "description": "/refactor:refactor restructures code without changing its behavior. It works on existing code (a path or symbol, after the user approves the plan) or on the current diff. It finds candidates through six lenses (reuse, simplification, layers, state, domain shape, altitude), names the target shape, pins current behavior with tests that have been seen to fail, moves in small checked units, and reverts any unit that does not make the code easier to read. Bugs found on the way are reported, not fixed.",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "category": "development",
       "keywords": [
         "skills",
