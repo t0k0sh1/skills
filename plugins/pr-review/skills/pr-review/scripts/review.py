@@ -219,8 +219,8 @@ def record_path(target):
 
 
 def read_record(target):
-    record = {"reviewed_sha": None, "requirements": [], "declined": [], "notes": {},
-              "resolved": []}
+    record = {"reviewed_sha": None, "documents_checked": False, "requirements": [],
+              "declined": [], "notes": {}, "resolved": []}
     path = record_path(target)
     if path.exists():
         try:
@@ -246,6 +246,7 @@ def cmd_state(target, args):
     newest = max(threads, key=lambda t: t["opened_at"], default=None)
     reviewed = record["reviewed_sha"] or (newest and newest["reviewed_sha"])
     return {"me": me, "pr": pr, "reviewed_sha": reviewed,
+            "documents_checked": record["documents_checked"],
             "requirements": record["requirements"], "declined": record["declined"],
             "threads": threads,
             "done": bool(threads) and all(t["closed"] for t in threads)}
@@ -266,6 +267,7 @@ def cmd_record(target, args):
     record["declined"] += [d for d in entry["declined"] if d not in record["declined"]]
     if args.sha:
         record["reviewed_sha"] = args.sha
+        record["documents_checked"] = True
     return {"record": save_record(target, record), "reviewed_sha": record["reviewed_sha"],
             "declined": len(record["declined"])}
 
@@ -363,6 +365,7 @@ def cmd_post(target, args):
         sys.exit(f"Posting failed: {error}. The draft review was deleted; nothing was posted.")
     record = read_record(target)
     record["reviewed_sha"] = args.reviewed
+    record["documents_checked"] = True
     save_record(target, record)
     return {"review_url": submitted["submitPullRequestReview"]["pullRequestReview"]["url"],
             "findings": placed}
