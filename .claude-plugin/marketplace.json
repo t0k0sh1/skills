@@ -13,7 +13,7 @@
       "name": "clear-output",
       "source": "./plugins/clear-output",
       "description": "Injects output rules at session start through a SessionStart hook: report what was done, then what is wrong or unverified, then what comes next, kept apart; and cut everything the reader does not need to understand, judge, or act.",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "category": "productivity",
       "keywords": [
         "hooks",
@@ -26,7 +26,7 @@
       "name": "rigor",
       "source": "./plugins/rigor",
       "description": "Two skills for work that needs rigor. /rigor:rigor matches the task to a playbook (investigation, bug fix, feature, grill me), interviews the user first when the request leaves intent open, copies the steps into the todo list, and applies a short set of engineering principles such as proving it works, fixing root causes, and writing no comments. /rigor:no-comments removes comments from changed code and reshapes code that needed one.",
-      "version": "0.8.0",
+      "version": "0.8.1",
       "category": "productivity",
       "keywords": [
         "skills",
