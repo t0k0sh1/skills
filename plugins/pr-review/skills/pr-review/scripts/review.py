@@ -14,8 +14,8 @@ user and carries the marker. Every other thread is ignored by `state` and
 refused by `answer`. The marker records the commit the finding was last judged
 on and the verdict, so the state survives the session.
 
-What GitHub cannot show, or should not (the requirements used, the findings
-the user declined, how replies were handled, which threads this skill
+What GitHub cannot show, or should not (the requirements used, the problems
+found but not posted, how replies were handled, which threads this skill
 resolved), is kept in a local record under ~/.claude/pr-review.
 """
 

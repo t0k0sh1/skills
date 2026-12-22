@@ -32,7 +32,7 @@ Run this once per wake-up of the `/loop` started by `SKILL.md`. Read the Rules, 
 7. **Ask** the user every new question from this pass in one numbered message with links. Ask each question once, and note its thread as `asked`. The answer is acted on when it comes, without waiting for a wake-up.
 8. **Next wake-up.** Call `ScheduleWakeup` with 3600 seconds and the same loop prompt, with its ending updated: `Last checked head: <sha> since <UTC timestamp>. Closed by others, checked: <thread IDs or none>.` Keep the old timestamp when the SHA is unchanged. Set `noop` to true when the pass posted nothing and asked nothing.
 
-New problems unrelated to a posted finding are not posted: the user approved only the list from the review. Keep them for the final report.
+New problems unrelated to a posted finding are not posted: a watch pass judges the posted findings and does not review the new commits. Keep them for the final report.
 
 ## Finish
 
