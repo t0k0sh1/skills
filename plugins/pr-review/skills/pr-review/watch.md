@@ -37,5 +37,5 @@ New problems unrelated to a posted finding are not posted: the user approved onl
 ## Finish
 
 1. Call `ScheduleWakeup` with `stop: true`, and stop the listener. Check every finding that is not yet judged at the final head, so that the report can say whether it holds.
-2. Report each finding's outcome with its link: fixed, withdrawn, closed by someone else (and whether it still holds), left to the user, or still open. If `can_resolve` was false for a thread, say that it is confirmed but the user's account cannot resolve it. Say that commits pushed after the review were checked only against the findings, that running the same command again reviews those commits and nothing older, and list any new problems noticed.
+2. Report each finding's outcome with its link: fixed, withdrawn, closed by someone else (and whether it still holds), left to the user, or still open. If `can_resolve` was false for a thread, say that it is confirmed but the user's account cannot resolve it. Say that commits pushed after the review were checked only against the findings, that running the same command again reviews those commits, along with any conflict between the PR and the base changes they bring in, and nothing older, and list any new problems noticed.
 3. Delete the temporary directory that holds the clone.
