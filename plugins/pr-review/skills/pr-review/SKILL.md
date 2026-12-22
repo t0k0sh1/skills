@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # PR review
 
-You are the reviewer of this PR, not its author. `watch.md` and `scripts/review.py` live next to this file; resolve their absolute paths from this file's location.
+You are the reviewer of this PR, not its author. `watch.md`, `scripts/review.py`, and `scripts/statements.py` live next to this file; resolve their absolute paths from this file's location.
 
 ## Rules
 
@@ -71,13 +71,18 @@ The review has to converge: what the author has to do shrinks from round to roun
    2. Requirements: for each one, follow the code from where a user or caller enters to the result, and record met, partly met, unmet, or cannot tell, with `file:line`. A requirement to document something is met when what is written matches the behavior; that the file was updated is not enough. Then go the other way: match each behavior change in the diff to a requirement. The step is done when every requirement has a verdict and every behavior change has a match or is a candidate.
    3. Omissions: take each changed behavior through every case in the list above. Search the whole clone for callers and sibling code, not only the changed files.
    4. Documents: make three passes, reading the code for each rather than another document or the PR's description.
-      - Statements the PR adds or changes: list each one that says how something behaves, and follow it to the code that does it. For a guarantee ("always", "never", "is kept if", "only after"), look for a path where it fails: an optional part left out, a different order, a step whose failure is only logged. Where two documents describe the same behavior differently, find out from the code which one is wrong.
+      - Statements the PR adds or changes: run `python3 <scripts>/statements.py list --tree <tmp>/tree --base origin/<base> --out <tmp>/statements.json`, adding `--since <reviewed_sha>` in a later round. It writes one row per new sentence in documents and in source strings. Add a row by hand, with an `id` of its own, for a document text it cannot see, such as CLI help generated from a comment. Then take the rows one at a time: read the code that does what `words` says, judge those words and not the gist of them, and fill in the row.
+        - `verdict`: `holds`, `fails` (it does not match, or leaves out a condition), `cannot_tell`, or `not_behavior` (a title, a date, background, an error message's own text).
+        - `code`: a list with the `file:line` you read for this row.
+        - `note`: for `fails` and `cannot_tell`, why. For `holds` on a sentence that promises or limits something ("always", "keeps", "only after"), the case you tried to break it with, and why it does not break. The case has to meet every condition the sentence states and still miss the promised result: for "X holds after A and B", A and B were both done and X does not hold. A case the sentence already excludes, such as B not done, tests nothing. Look for an optional part left out, a different order, or a step that reports success although part of it failed and was only logged; follow each step the sentence names to its last line to find them.
+
+        Every `fails` row is a candidate. Where two documents describe the same behavior differently, find out from the code which one is wrong. Finish with `statements.py check` and the same arguments, with `--file` in place of `--out`. For each row it reports, go back to the code; do not fill a row only to pass the check.
       - Existing statements: for each changed behavior, search the whole clone for documents that mention it, by its identifiers and by the words a reader would use. Records of the past, such as CHANGELOG sections of released versions and superseded ADRs, are not made wrong by a later change.
       - Unrecorded changes: find what the repository asks to have recorded, in its contributing guide, the CHANGELOG's own header, or the steady practice of past entries. List the PR's changes of that sort from the code, down to each field and operation, and match each to the entry as it stands at the head. In a later round, a record that was there at `reviewed_sha` and is gone at the head counts as a changed hunk.
 
-      The step is done when every listed statement, changed behavior, and change to record has a verdict with `file:line`.
+      The step is done when `statements.py check` passes and every changed behavior and change to record has a verdict with `file:line`.
    5. Check every candidate, from `code-review` too, against the code: read the callers and guards on its path that could rule it out. For a Document candidate, also read the text around the statement: a condition given there rules it out, one given only in another document does not. The same wrong statement in several places is one finding that names them all. Keep it only when it is in scope, meets the bar, and is not settled (`gh api --hostname <host> --paginate repos/<owner>/<repo>/pulls/<n>/comments` lists every thread's comments). In a later round, set the ones missed earlier apart.
-   6. First round only: go through items 2 to 4 once more from the start, looking for what the first sweep passed over, and put any new candidate through item 5.
+   6. First round only: go through items 2 to 4 once more from the start, looking for what the first sweep passed over (for item 4, judge the `holds` rows again, trying a different case for each), and put any new candidate through item 5.
 
    If none remain, show the user the requirements with their verdicts, save the round with `--sha <reviewed sha>` (step 6.1), and stop: nothing is posted, and no watch starts unless earlier threads are still open.
 6. **Approval.** Show the requirements with their verdicts, then the findings in one numbered list, most severe first: the kind, `file:line`, the problem in the user's language, and the exact English comment with its resolution condition. Problems missed earlier follow under their own heading, in the same numbering. Ask which to post, and wait. Post only what the user approves, with their edits. `<reviewed sha>` below is always the head that step 5 reviewed, even if the PR has moved since:
