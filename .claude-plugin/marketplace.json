@@ -95,7 +95,7 @@
       "name": "pr-review",
       "source": "./plugins/pr-review",
       "description": "/pr-review:pr-review takes a GitHub pull request URL and reviews it as a reviewer, for unmet requirements, omissions, wrong results, and documents that contradict the code only: it verifies the findings against the code, posts the ones the user approves as review threads, then watches the PR on a self-paced /loop. When the author pushes or replies, it checks each finding on the new code, resolves the fixed ones, and adds a follow-up comment to the unfixed ones. It touches only its own threads, and never pushes, approves, or merges.",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "category": "productivity",
       "keywords": [
         "skills",
