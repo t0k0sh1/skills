@@ -1,0 +1,16 @@
+{
+  "name": "pr-review",
+  "description": "/pr-review:pr-review takes a GitHub pull request URL and reviews it as a reviewer, for unmet requirements, omissions, and wrong results only: it verifies the findings against the code, posts the ones the user approves as review threads, then watches the PR on a self-paced /loop. When the author pushes or replies, it checks each finding on the new code, resolves the fixed ones, and adds a follow-up comment to the unfixed ones. It touches only its own threads, and never pushes, approves, or merges.",
+  "version": "0.1.0",
+  "author": {
+    "name": "t0k0sh1",
+    "email": "takashi.yamashina@gmail.com"
+  },
+  "license": "MIT",
+  "keywords": [
+    "skills",
+    "github",
+    "pull-request",
+    "code-review"
+  ]
+}
