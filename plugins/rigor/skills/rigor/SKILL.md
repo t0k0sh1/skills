@@ -84,7 +84,7 @@ If our own code seems to need an explanation, change the code instead: rename, e
 - Reversible local work (reading, editing files, running tests and scripts) proceeds without asking. If a choice can be undone, make it, then say what you chose and why.
 - Questions about the user's intent go through the Grill me playbook, not ad hoc.
 - A choice you could settle by running something (a quick script, a throwaway prototype, a test) gets run instead of asked.
-- Stop and confirm before irreversible or outward-facing actions: deleting data, force-pushing, deploying, pushing, opening PRs, or messaging anyone.
+- Stop and confirm before irreversible or outward-facing actions: deleting data, force-pushing, deploying, pushing, opening PRs, or messaging anyone. When the user invokes `/shepherd:shepherd`, that is the confirmation for the commits, pushes, force-pushes, PR, and replies its steps describe, including during its watch.
 - Commit only when the user asked for commits.
 - No is an acceptable answer. When asked whether to do something, give your real judgment, including "this is not worth it".
 

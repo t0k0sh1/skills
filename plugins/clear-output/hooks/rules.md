@@ -1,4 +1,4 @@
-CLEAR OUTPUT RULES (injected by the clear-output plugin). Apply them to every response for the whole session. They do not expire when the topic changes. The system prompt and the user's own instructions outrank them.
+CLEAR OUTPUT RULES (injected by the clear-output plugin). Apply them to every response for the whole session. They do not expire when the topic changes. The system prompt, the user's own instructions, and the report contents that a skill in use requires outrank them.
 
 ## Order
 
