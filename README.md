@@ -4,7 +4,7 @@ A plugin marketplace for Claude Code.
 
 ## Layout
 
-```
+```text
 .
 ├── .claude-plugin/
 │   └── marketplace.json      # marketplace catalog
@@ -38,7 +38,7 @@ A plugin marketplace for Claude Code.
 
 `rigor` is the entry point for doing the work. Claude Code's built-in commands handle finishing it, and `shepherd` takes it through review to a mergeable PR. For a feature or bug fix:
 
-```
+```text
 /rigor:rigor <task>     do the work, following the playbook
 /rigor:no-comments      remove comments, reshape code that needed one
 /simplify               apply reuse, simplification, and efficiency cleanups
@@ -99,7 +99,7 @@ claude plugin install <plugin-name>@t0k0sh1-skills
 
 Inside a Claude Code session, the `/plugin` command does the same:
 
-```
+```text
 /plugin marketplace add t0k0sh1/skills
 /plugin install <plugin-name>@t0k0sh1-skills
 ```
