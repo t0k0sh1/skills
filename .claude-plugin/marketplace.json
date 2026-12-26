@@ -121,8 +121,8 @@
     {
       "name": "i-merge-it",
       "source": "./plugins/i-merge-it",
-      "description": "/i-merge-it:i-merge-it tells Claude that you merged the PR. It switches to the default branch, fast-forwards it, and deletes the merged branches, local and on origin, without asking. A branch goes only when its work is known to be merged (squash and rebase merges included); every other branch is kept and listed with the reason.",
-      "version": "0.1.0",
+      "description": "Two skills for tidying up merged branches. /i-merge-it:i-merge-it tells Claude that you merged the PR. It switches to the default branch, fast-forwards it, and deletes the merged branches, local and on origin, without asking. A branch goes only when its work is known to be merged (squash and rebase merges included); every other branch is kept and listed with the reason. /i-merge-it:prune-local deletes only the merged local branches: it changes nothing on origin and leaves the current branch and files alone.",
+      "version": "0.2.0",
       "category": "productivity",
       "keywords": [
         "skills",
