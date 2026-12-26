@@ -144,4 +144,4 @@ All of these also work inside a session through `/plugin`, for example `/plugin 
 
 1. Create `plugins/<plugin-name>/.claude-plugin/plugin.json`.
 2. Add skills (`skills/<skill-name>/SKILL.md`), agents, hooks, or output styles under the plugin directory.
-3. Register the plugin in `.claude-plugin/marketplace.json`. Bump the version in both `plugin.json` and the catalog entry when releasing changes.
+3. Register the plugin in `.claude-plugin/marketplace.json`. Every PR that changes a plugin bumps its version in both `plugin.json` and the catalog entry. CI checks this; to check your commits locally, run `scripts/check-plugins.py origin/main`.
