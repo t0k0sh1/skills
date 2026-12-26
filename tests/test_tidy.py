@@ -53,14 +53,16 @@ class TidyTest(unittest.TestCase):
         gh.parent.mkdir()
         gh.write_text(FAKE_GH)
         gh.chmod(0o755)
-        self.env = {key: value for key, value in os.environ.items()
-                    if not key.startswith("GIT_")}
+        self.env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
         self.env |= {
             "PATH": f"{gh.parent}{os.pathsep}{os.environ['PATH']}",
             "FAKE_GH_STATE": str(self.tmp / "gh.json"),
-            "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
-            "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.com",
-            "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.com",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_AUTHOR_NAME": "Test",
+            "GIT_AUTHOR_EMAIL": "test@example.com",
+            "GIT_COMMITTER_NAME": "Test",
+            "GIT_COMMITTER_EMAIL": "test@example.com",
         }
 
         self.origin = self.tmp / "origin.git"
@@ -76,8 +78,9 @@ class TidyTest(unittest.TestCase):
         self.git(self.tmp, "clone", "--quiet", url, str(self.server))
 
     def git(self, cwd, *args):
-        done = subprocess.run(("git", *args), cwd=cwd, env=self.env,
-                              capture_output=True, text=True, check=False)
+        done = subprocess.run(
+            ("git", *args), cwd=cwd, env=self.env, capture_output=True, text=True, check=False
+        )
         self.assertEqual(done.returncode, 0, f"git {args}: {done.stderr}")
         return done.stdout.strip()
 
@@ -94,14 +97,20 @@ class TidyTest(unittest.TestCase):
         self.git(self.work, "push", "--quiet", "-u", "origin", name)
 
     def add_pr(self, branch, state, base="main", merge_commit=None, by=ME):
-        self.prs.append({
-            "number": len(self.prs) + 1, "url": f"https://github.com/me/repo/pull/{branch}",
-            "state": state, "headRefName": branch, "baseRefName": base,
-            "headRefOid": self.git(self.work, "rev-parse", branch),
-            "headRepositoryOwner": {"login": ME},
-            "mergeCommit": {"oid": merge_commit} if merge_commit else None,
-            "author": {"login": by}, "mergedBy": {"login": by} if state == "MERGED" else None,
-        })
+        self.prs.append(
+            {
+                "number": len(self.prs) + 1,
+                "url": f"https://github.com/me/repo/pull/{branch}",
+                "state": state,
+                "headRefName": branch,
+                "baseRefName": base,
+                "headRefOid": self.git(self.work, "rev-parse", branch),
+                "headRepositoryOwner": {"login": ME},
+                "mergeCommit": {"oid": merge_commit} if merge_commit else None,
+                "author": {"login": by},
+                "mergedBy": {"login": by} if state == "MERGED" else None,
+            }
+        )
 
     def merge(self, branch, method, base="main", by=ME):
         """Merge the branch on the server the way GitHub's three buttons do."""
@@ -120,24 +129,31 @@ class TidyTest(unittest.TestCase):
         self.add_pr(branch, "MERGED", base, self.git(self.server, "rev-parse", "HEAD"), by)
 
     def tidy(self, *args):
-        Path(self.env["FAKE_GH_STATE"]).write_text(json.dumps(
-            {"prs": self.prs, "protected": self.protected, "down": self.gh_down}))
-        done = subprocess.run((sys.executable, str(TIDY), *args), cwd=self.work, env=self.env,
-                              capture_output=True, text=True, check=False)
+        Path(self.env["FAKE_GH_STATE"]).write_text(
+            json.dumps({"prs": self.prs, "protected": self.protected, "down": self.gh_down})
+        )
+        done = subprocess.run(
+            (sys.executable, str(TIDY), *args),
+            cwd=self.work,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
         self.assertEqual(done.returncode, 0, done.stderr)
         return json.loads(done.stdout)
 
     def branches(self, repo):
-        return set(self.git(repo, "for-each-ref", "--format=%(refname:short)",
-                            "refs/heads/").splitlines())
+        return set(
+            self.git(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads/").splitlines()
+        )
 
     def assert_branches(self, local, remote):
         self.assertEqual(self.branches(self.work), {"main", *local}, "local branches")
         self.assertEqual(self.branches(self.origin), {"main", *remote}, "branches on origin")
 
     def assert_kept(self, result, branch, where, reason):
-        rows = [row for row in result["kept"]
-                if (row["branch"], row["where"]) == (branch, where)]
+        rows = [row for row in result["kept"] if (row["branch"], row["where"]) == (branch, where)]
         self.assertEqual(len(rows), 1, result)
         self.assertIn(reason, rows[0]["reason"])
 
@@ -150,8 +166,10 @@ class TidyTest(unittest.TestCase):
                 self.assertEqual(result["problems"], [])
                 self.assert_branches(local=[], remote=[])
                 self.assertEqual(result["now_on"], "main")
-                self.assertEqual(self.git(self.work, "rev-parse", "main"),
-                                 self.git(self.origin, "rev-parse", "main"))
+                self.assertEqual(
+                    self.git(self.work, "rev-parse", "main"),
+                    self.git(self.origin, "rev-parse", "main"),
+                )
 
     def test_keeps_a_branch_without_a_pr(self):
         self.push_branch("wip")

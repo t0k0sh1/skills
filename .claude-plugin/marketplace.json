@@ -40,7 +40,7 @@
       "name": "retro",
       "source": "./plugins/retro",
       "description": "/retro:retro turns lessons from the conversation, auto memory, and stale overlays into changes at the right place: a check, a hook or permission, a skill, an overlay on another plugin's skill, CLAUDE.md, or memory. It proposes first and writes only what the user approves. Hooks inject each overlay right after the skill it amends, and flag overlays whose target skill has changed since they were written.",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "category": "productivity",
       "keywords": [
         "skills",
@@ -54,7 +54,7 @@
       "name": "shepherd",
       "source": "./plugins/shepherd",
       "description": "/shepherd:shepherd reviews the change with /code-review (plus /security-review when it touches security, and codex-review when that plugin is installed), commits, pushes, and opens a GitHub pull request, then watches it on a self-paced /loop. Every finding from people or any bot, CodeRabbit included, is fixed, sent to an issue, or answered, and then resolved; the session stays free between passes so the user can answer at any time. Rebases on conflicts. Stops when every finding is closed, CI has finished green, and the PR is mergeable. Never merges.",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "category": "productivity",
       "keywords": [
         "skills",
@@ -108,7 +108,7 @@
       "name": "pr-review",
       "source": "./plugins/pr-review",
       "description": "/pr-review:pr-review takes a GitHub pull request URL and reviews it as a reviewer, for unmet requirements, omissions, wrong results, and documents that contradict the code only: it verifies the findings against the code, posts them as review threads without asking first, then watches the PR on a self-paced /loop. When the author pushes or replies, it checks each finding on the new code, resolves the fixed ones, and adds a follow-up comment to the unfixed ones. It touches only its own threads, and never pushes, approves, or merges.",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "category": "productivity",
       "keywords": [
         "skills",
@@ -121,7 +121,7 @@
       "name": "merge-check",
       "source": "./plugins/merge-check",
       "description": "/merge-check:merge-check takes a GitHub pull request URL and judges whether it can be merged: every review finding except nits is resolved, CI is all green, and there is no draft state, conflict, requested change, or branch rule in the way. It answers mergeable, not mergeable, or undecided, with each blocker and its link. Apart from the verdict, it says whether an AI review is enough or which parts of the change a human has to look at, as concrete questions; changes to auth, money, personal data, or irreversible operations always need one. Read-only: it never comments, resolves, approves, or merges.",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "category": "productivity",
       "keywords": [
         "skills",
@@ -135,7 +135,7 @@
       "name": "i-merge-it",
       "source": "./plugins/i-merge-it",
       "description": "Two skills for tidying up merged branches. /i-merge-it:i-merge-it tells Claude that you merged the PR. It switches to the default branch, fast-forwards it, and deletes the merged branches, local and on origin, without asking. A branch goes only when its work is known to be merged (squash and rebase merges included); every other branch is kept and listed with the reason. /i-merge-it:prune-local deletes only the merged local branches: it changes nothing on origin and leaves the current branch and files alone.",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "category": "productivity",
       "keywords": [
         "skills",

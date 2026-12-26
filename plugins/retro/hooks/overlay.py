@@ -34,7 +34,9 @@ def installs():
         name = key.partition("@")[0]
         for entry in entries:
             if entry.get("installPath"):
-                found.setdefault(name, []).append((entry.get("version", ""), Path(entry["installPath"])))
+                found.setdefault(name, []).append(
+                    (entry.get("version", ""), Path(entry["installPath"]))
+                )
     return found
 
 
@@ -66,7 +68,8 @@ def overlay_status(plugin, skill, meta, found):
         return "stale: not stamped"
     if all(sha != meta["sha256"] for _, sha in current):
         versions = ", ".join(sorted({version for version, _ in current}))
-        return f"stale: skill changed since {meta.get('based_on') or 'an unknown version'} (installed {versions})"
+        based_on = meta.get("based_on") or "an unknown version"
+        return f"stale: skill changed since {based_on} (installed {versions})"
     return None
 
 
@@ -82,18 +85,27 @@ def inject():
     meta, body = split_frontmatter(path.read_text())
     status = overlay_status(plugin, skill, meta, installs())
     lines = [
-        f"RETRO OVERLAY for {name} ({path}). It amends the skill above; where they conflict, follow the overlay.",
+        (
+            f"RETRO OVERLAY for {name} ({path}). It amends the skill above; "
+            "where they conflict, follow the overlay."
+        ),
     ]
     if status:
-        lines.append(f"This overlay is {status}. Tell the user to review it with /retro:retro overlays.")
+        lines.append(
+            f"This overlay is {status}. Tell the user to review it with /retro:retro overlays."
+        )
     lines.append("")
     lines.append(body)
-    print(json.dumps({
-        "hookSpecificOutput": {
-            "hookEventName": event.get("hook_event_name", ""),
-            "additionalContext": "\n".join(lines),
-        }
-    }))
+    print(
+        json.dumps(
+            {
+                "hookSpecificOutput": {
+                    "hookEventName": event.get("hook_event_name", ""),
+                    "additionalContext": "\n".join(lines),
+                }
+            }
+        )
+    )
 
 
 def check(quiet):
@@ -110,7 +122,10 @@ def check(quiet):
     if not rows:
         return
     if quiet:
-        print("RETRO: some skill overlays need review. Tell the user once, briefly, to run /retro:retro overlays.")
+        print(
+            "RETRO: some skill overlays need review. "
+            "Tell the user once, briefly, to run /retro:retro overlays."
+        )
     print("\n".join(rows))
 
 
