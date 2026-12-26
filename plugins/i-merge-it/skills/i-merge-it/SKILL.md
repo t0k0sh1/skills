@@ -9,7 +9,7 @@ allowed-tools: Bash("${CLAUDE_SKILL_DIR}/scripts/tidy.py")
 
 The user has merged their PR and wants the repository tidied. Invoking this skill is the approval for all of it: run it straight through, without a confirmation or a plan.
 
-1. From the user's repository, run exactly `"${CLAUDE_SKILL_DIR}/scripts/tidy.py"`. It fetches, switches to the default branch, fast-forwards it, and deletes each branch whose work is known to be merged. If it exits with an error, report the error and stop. If it is cut off before the JSON, list the `deleting ...` lines it printed with their SHAs: those branches may be gone.
+1. From the user's repository, run exactly `"${CLAUDE_SKILL_DIR}/scripts/tidy.py"`. It fetches, switches to the default branch, fast-forwards it, and deletes each branch whose work is known to be merged. If it exits with an error, report the error and stop. It refuses to run in a linked worktree: do not work around that by changing directory or running git commands yourself; tell the user to run this skill from the main checkout. If it is cut off before the JSON, list the `deleting ...` lines it printed with their SHAs: those branches may be gone.
 2. Report in the user's language, in a few lines:
    - The branch now checked out and its head commit.
    - The branches deleted, local and remote, each with its short SHA so that it can be restored.
