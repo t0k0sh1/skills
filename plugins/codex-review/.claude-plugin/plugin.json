@@ -1,0 +1,16 @@
+{
+  "name": "codex-review",
+  "description": "/codex-review:codex-review asks Codex for a second opinion beside /code-review, but only when it has a specific question: the change alters concurrency, partial-failure handling, persistence or compatibility, or a state machine, and the invariant at risk fits in one sentence. Codex then looks for a sequence of events that breaks that invariant; every other change is skipped. /shepherd:shepherd runs it on its own when it is installed. Requires the codex@openai-codex plugin.",
+  "version": "0.1.0",
+  "author": {
+    "name": "t0k0sh1",
+    "email": "takashi.yamashina@gmail.com"
+  },
+  "license": "MIT",
+  "keywords": [
+    "skills",
+    "codex",
+    "code-review",
+    "second-opinion"
+  ]
+}

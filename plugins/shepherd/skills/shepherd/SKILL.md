@@ -1,6 +1,6 @@
 ---
 name: shepherd
-description: Review the change with /code-review (and /security-review when it touches security), commit, push, open a GitHub pull request (or one per part of a split agreed in the conversation), then watch it on a self-paced /loop. Every review finding, from people or any bot such as CodeRabbit, is fixed, sent to an issue, or answered, and then resolved. Rebases on conflicts. Stops when every finding is closed, CI has finished green, and the PR is mergeable. Never merges. Use for /shepherd:shepherd.
+description: Review the change with /code-review (plus /security-review when it touches security, and codex-review when that plugin is installed), commit, push, open a GitHub pull request (or one per part of a split agreed in the conversation), then watch it on a self-paced /loop. Every review finding, from people or any bot such as CodeRabbit, is fixed, sent to an issue, or answered, and then resolved. Rebases on conflicts. Stops when every finding is closed, CI has finished green, and the PR is mergeable. Never merges. Use for /shepherd:shepherd.
 argument-hint: "[pr-number...]"
 disable-model-invocation: true
 ---
@@ -19,7 +19,7 @@ disable-model-invocation: true
 
 ## Triage
 
-Apply this to every finding, from `/code-review`, `/security-review`, or the PR. Check each claim against the code before acting on it.
+Apply this to every finding, from `/code-review`, `/security-review`, Codex, or the PR. Check each claim against the code before acting on it.
 
 - **Wrong:** the code shows the concern does not hold. Answer with that evidence.
 - **About this PR:** the finding concerns this PR's change, even on lines it did not touch. Fix it in this PR without asking.
@@ -37,9 +37,9 @@ Pick the case first:
 - **Otherwise:** one PR. Do not split on your own initiative.
 
 1. If the user passed a PR number, check out its head branch with `gh pr checkout <number>` unless it is already checked out. Find the base branch: the open PR's base if the current branch has one (`gh pr view --json number,baseRefName`), otherwise the default branch (`gh repo view --json defaultBranchRef`). Run `git fetch origin <base>`.
-2. Run the `code-review` skill with args `high origin/<base>...HEAD`, and append ` plus uncommitted changes` when `git status --porcelain` is not empty.
+2. If the `codex-review:codex-review` skill is available, run it first with args `origin/<base>`. It decides whether this change warrants Codex, and if so leaves Codex running in the background; go on without waiting. If the skill is not available, say nothing about it. Then run the `code-review` skill with args `high origin/<base>...HEAD`, and append ` plus uncommitted changes` when `git status --porcelain` is not empty.
 3. Also run the `security-review` skill when the change touches any of: authentication, authorization, or permissions; secrets, tokens, or cryptography; parsing external input; building SQL, shell commands, or file paths; a new network entry point such as an API route or webhook; adding or upgrading a dependency.
-4. Triage every finding from steps 2 and 3. Fix the ones about this PR. If any need the user, ask them all in one numbered message and wait for the answer before going on; then apply it, opening issues as described in `watch.md`.
+4. If Codex is running, wait for it to finish, because it reads the working tree. Triage every finding from steps 2 and 3. Fix the ones about this PR. If any need the user, ask them all in one numbered message and wait for the answer before going on; then apply it, opening issues as described in `watch.md`.
 5. If the current branch is the default branch, create a branch named after the change. Commit, and run the project's checks for the touched paths when the repository documents them.
 6. Push with `git push -u origin HEAD`. If there is no PR for the branch, create one with `gh pr create --base <base> --title <title> --body-file <file>`, following the repository's PR template when it has one. When the conversation says who has to review the PR, the body says so too, checked against the final diff because the fixes in step 4 may have changed it (see **Rules** for what needs user review): for user review, the questions the user has to judge, each with its `file:line`; for agent review, the check that proves the change and its result.
 7. Start one watch for all the PRs: run the `loop` skill with no interval and this prompt, filled in, with parents listed before the PRs stacked on them:
