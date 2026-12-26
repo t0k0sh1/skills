@@ -28,8 +28,10 @@ from pathlib import Path
 
 URL_RE = re.compile(r"^https://([^/\s]+)/([\w.-]+)/([\w.-]+)/pull/(\d+)(?:[/?#].*)?$")
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
-MARKER_RE = re.compile(r"<!-- pr-review sha=([0-9a-f]{40}) verdict=(open|fixed|withdrawn)"
-                       r"(?: reviewed=([0-9a-f]{40}))? -->")
+MARKER_RE = re.compile(
+    r"<!-- pr-review sha=([0-9a-f]{40}) verdict=(open|fixed|withdrawn)"
+    r"(?: reviewed=([0-9a-f]{40}))? -->"
+)
 CLOSING = {"fixed", "withdrawn"}
 MAX_OPEN_FOLLOWUPS = 2
 RECORDS = Path.home() / ".claude" / "pr-review"
@@ -116,7 +118,9 @@ def graphql(host, query, **variables):
     result = subprocess.run(
         ["gh", "api", "graphql", "--hostname", host, "--input", "-"],
         input=json.dumps({"query": query, "variables": variables}),
-        capture_output=True, text=True)
+        capture_output=True,
+        text=True,
+    )
     try:
         payload = json.loads(result.stdout)
     except ValueError:
@@ -125,7 +129,8 @@ def graphql(host, query, **variables):
         errors = payload["errors"]
         rejected = all(e.get("type") == "UNPROCESSABLE" for e in errors)
         raise (Rejected if rejected else GitHubError)(
-            "; ".join(e.get("message", "unknown error") for e in errors))
+            "; ".join(e.get("message", "unknown error") for e in errors)
+        )
     if result.returncode != 0 or not payload.get("data"):
         raise GitHubError(result.stderr.strip() or "gh returned no data")
     return payload["data"]
@@ -152,7 +157,7 @@ def describe(thread, me, record):
     if marked:
         last = marked[-1]
         sha, verdict, _ = marker(comments[last], me).groups()
-        replies = comments[last + 1:]
+        replies = comments[last + 1 :]
     else:
         sha, verdict, _ = marker(thread["opening"]["nodes"][0], me).groups()
         replies = comments
@@ -161,7 +166,7 @@ def describe(thread, me, record):
     note = record["notes"].get(thread["id"], {})
     handled = [i for i, c in enumerate(replies) if c["url"] == note.get("through")]
     if handled:
-        replies = replies[handled[-1] + 1:]
+        replies = replies[handled[-1] + 1 :]
     reopened = not thread["isResolved"] and thread["id"] in record["resolved"]
     left = note.get("as") == "left"
     confirmed = verdict in CLOSING and not replies
@@ -181,15 +186,19 @@ def describe(thread, me, record):
         "reopened": reopened,
         "opened_at": opening["createdAt"],
         "followups": len(followups),
-        "may_follow_up": sum(marker(c, me).group(2) == "open"
-                             for c in followups) < MAX_OPEN_FOLLOWUPS,
-        "new_replies": [{"author": login(c["author"]), "url": c["url"], "body": c["body"]}
-                        for c in replies],
+        "may_follow_up": sum(marker(c, me).group(2) == "open" for c in followups)
+        < MAX_OPEN_FOLLOWUPS,
+        "new_replies": [
+            {"author": login(c["author"]), "url": c["url"], "body": c["body"]} for c in replies
+        ],
         "resolved": thread["isResolved"],
         "resolved_by": login(thread["resolvedBy"]),
         "can_resolve": thread["viewerCanResolve"],
-        "closed": (thread["isResolved"] or left
-                   or (confirmed and not thread["viewerCanResolve"] and not reopened)),
+        "closed": (
+            thread["isResolved"]
+            or left
+            or (confirmed and not thread["viewerCanResolve"] and not reopened)
+        ),
         "closed_by_other": thread["isResolved"] and verdict not in CLOSING,
     }
 
@@ -209,8 +218,11 @@ def load(target):
     pr["author"] = login(pr["author"])
     pending = pr.pop("reviews")["nodes"]
     record = read_record(target)
-    own = [describe(t, me, record) for t in threads
-           if t["opening"]["nodes"] and marker(t["opening"]["nodes"][0], me)]
+    own = [
+        describe(t, me, record)
+        for t in threads
+        if t["opening"]["nodes"] and marker(t["opening"]["nodes"][0], me)
+    ]
     return me, pr, pending, own
 
 
@@ -219,8 +231,14 @@ def record_path(target):
 
 
 def read_record(target):
-    record = {"reviewed_sha": None, "documents_checked": False, "requirements": [],
-              "declined": [], "notes": {}, "resolved": []}
+    record = {
+        "reviewed_sha": None,
+        "documents_checked": False,
+        "requirements": [],
+        "declined": [],
+        "notes": {},
+        "resolved": [],
+    }
     path = record_path(target)
     if path.exists():
         try:
@@ -234,8 +252,7 @@ def save_record(target, record):
     path = record_path(target)
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n",
-                         encoding="utf-8")
+    temporary.write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     temporary.replace(path)
     return str(path)
 
@@ -245,22 +262,30 @@ def cmd_state(target, args):
     record = read_record(target)
     newest = max(threads, key=lambda t: t["opened_at"], default=None)
     reviewed = record["reviewed_sha"] or (newest and newest["reviewed_sha"])
-    return {"me": me, "pr": pr, "reviewed_sha": reviewed,
-            "documents_checked": record["documents_checked"],
-            "requirements": record["requirements"], "declined": record["declined"],
-            "threads": threads,
-            "done": bool(threads) and all(t["closed"] for t in threads)}
+    return {
+        "me": me,
+        "pr": pr,
+        "reviewed_sha": reviewed,
+        "documents_checked": record["documents_checked"],
+        "requirements": record["requirements"],
+        "declined": record["declined"],
+        "threads": threads,
+        "done": bool(threads) and all(t["closed"] for t in threads),
+    }
 
 
 def cmd_record(target, args):
     with open(args.round, encoding="utf-8") as file:
         entry = json.load(file)
-    fields = {"requirements": ("text", "source", "quote", "verdict"),
-              "declined": ("path", "kind", "problem")}
+    fields = {
+        "requirements": ("text", "source", "quote", "verdict"),
+        "declined": ("path", "kind", "problem"),
+    }
     for name, keys in fields.items():
         items = entry.get(name) if isinstance(entry, dict) else None
         if not isinstance(items, list) or not all(
-                isinstance(item, dict) and all(key in item for key in keys) for item in items):
+            isinstance(item, dict) and all(key in item for key in keys) for item in items
+        ):
             sys.exit(f"{name} must be a list of objects with {', '.join(keys)}. Nothing was saved.")
     record = read_record(target)
     record["requirements"] = entry["requirements"]
@@ -268,8 +293,11 @@ def cmd_record(target, args):
     if args.sha:
         record["reviewed_sha"] = args.sha
         record["documents_checked"] = True
-    return {"record": save_record(target, record), "reviewed_sha": record["reviewed_sha"],
-            "declined": len(record["declined"])}
+    return {
+        "record": save_record(target, record),
+        "reviewed_sha": record["reviewed_sha"],
+        "declined": len(record["declined"]),
+    }
 
 
 def own_thread(threads, thread_id):
@@ -305,12 +333,18 @@ def read_findings(path):
     if not isinstance(findings, list) or not findings:
         sys.exit("The findings file must hold a non-empty JSON list.")
     for number, finding in enumerate(findings, 1):
-        if not (isinstance(finding, dict) and text(finding.get("path"))
-                and text(finding.get("body")) and text(finding.get("resolved_when"))
-                and type(finding.get("line")) is int
-                and type(finding.get("start_line", 0)) is int):
-            sys.exit(f"Finding {number} needs path, body, and resolved_when as text, and line "
-                     "(and start_line, if given) as an integer.")
+        if not (
+            isinstance(finding, dict)
+            and text(finding.get("path"))
+            and text(finding.get("body"))
+            and text(finding.get("resolved_when"))
+            and type(finding.get("line")) is int
+            and type(finding.get("start_line", 0)) is int
+        ):
+            sys.exit(
+                f"Finding {number} needs path, body, and resolved_when as text, and line "
+                "(and start_line, if given) as an integer."
+            )
         refuse_marker(finding["body"] + finding["resolved_when"])
         if finding.get("side", "RIGHT") not in ("LEFT", "RIGHT"):
             sys.exit(f"Finding {number}: side must be LEFT or RIGHT.")
@@ -321,14 +355,20 @@ def add_thread(host, review, finding, sha, reviewed):
     base = {"pullRequestReviewId": review, "path": finding["path"]}
     side = finding.get("side", "RIGHT")
     body = f"{finding['body'].strip()}\n\n**Resolved when:** {finding['resolved_when'].strip()}"
-    on_line = dict(base, line=finding["line"], side=side, subjectType="LINE",
-                   body=with_marker(body, sha, "open", reviewed))
+    on_line = dict(
+        base,
+        line=finding["line"],
+        side=side,
+        subjectType="LINE",
+        body=with_marker(body, sha, "open", reviewed),
+    )
     start = finding.get("start_line")
     if start and start < finding["line"]:
         on_line.update(startLine=start, startSide=side)
     location = f"Line {finding['line']}: "
-    on_file = dict(base, subjectType="FILE",
-                   body=with_marker(location + body, sha, "open", reviewed))
+    on_file = dict(
+        base, subjectType="FILE", body=with_marker(location + body, sha, "open", reviewed)
+    )
     reason = "GitHub returned no thread"
     for level, attempt in (("line", on_line), ("file", on_file)):
         try:
@@ -348,27 +388,40 @@ def cmd_post(target, args):
     if pr["headRefOid"] != args.sha:
         sys.exit(f"The head moved to {pr['headRefOid']}; nothing was posted.")
     if pending:
-        sys.exit("You have an unsubmitted review on this PR. Submit or discard it on GitHub "
-                 "first; nothing was posted.")
-    review = graphql(host, START_REVIEW, pr=pr["id"],
-                     sha=args.sha)["addPullRequestReview"]["pullRequestReview"]["id"]
+        sys.exit(
+            "You have an unsubmitted review on this PR. Submit or discard it on GitHub "
+            "first; nothing was posted."
+        )
+    review = graphql(host, START_REVIEW, pr=pr["id"], sha=args.sha)["addPullRequestReview"][
+        "pullRequestReview"
+    ]["id"]
     try:
-        placed = [{"path": f["path"], "line": f["line"],
-                   "placed_on": add_thread(host, review, f, args.sha, args.reviewed)} for f in findings]
+        placed = [
+            {
+                "path": f["path"],
+                "line": f["line"],
+                "placed_on": add_thread(host, review, f, args.sha, args.reviewed),
+            }
+            for f in findings
+        ]
         submitted = graphql(host, SUBMIT_REVIEW, review=review)
     except Exception as error:
         try:
             graphql(host, DELETE_REVIEW, review=review)
         except GitHubError as cleanup:
-            sys.exit(f"Posting failed: {error}. The draft review could not be deleted either "
-                     f"({cleanup}); check the PR on GitHub before trying again.")
+            sys.exit(
+                f"Posting failed: {error}. The draft review could not be deleted either "
+                f"({cleanup}); check the PR on GitHub before trying again."
+            )
         sys.exit(f"Posting failed: {error}. The draft review was deleted; nothing was posted.")
     record = read_record(target)
     record["reviewed_sha"] = args.reviewed
     record["documents_checked"] = True
     save_record(target, record)
-    return {"review_url": submitted["submitPullRequestReview"]["pullRequestReview"]["url"],
-            "findings": placed}
+    return {
+        "review_url": submitted["submitPullRequestReview"]["pullRequestReview"]["url"],
+        "findings": placed,
+    }
 
 
 def cmd_answer(target, args):
@@ -383,22 +436,36 @@ def cmd_answer(target, args):
     if thread["resolved"]:
         sys.exit("The thread is already resolved; nothing was posted.")
     if pr["headRefOid"] != args.sha:
-        sys.exit(f"The head moved to {pr['headRefOid']}; check the finding there first. "
-                 "Nothing was posted.")
+        sys.exit(
+            f"The head moved to {pr['headRefOid']}; check the finding there first. "
+            "Nothing was posted."
+        )
     if args.verdict in CLOSING and thread["reopened"] and not args.user_approved:
-        sys.exit("Someone reopened this thread after it was resolved. Ask the user before "
-                 "closing it again; nothing was posted.")
-    already = (thread["checked_sha"] == args.sha and thread["verdict"] == args.verdict
-               and thread["followups"] and not thread["new_replies"])
-    if (args.verdict == "open" and not already and not thread["may_follow_up"]
-            and not args.user_approved):
-        sys.exit(f"The thread already has {MAX_OPEN_FOLLOWUPS} follow-ups that left it open. "
-                 "Ask the user how to go on; nothing was posted.")
+        sys.exit(
+            "Someone reopened this thread after it was resolved. Ask the user before "
+            "closing it again; nothing was posted."
+        )
+    already = (
+        thread["checked_sha"] == args.sha
+        and thread["verdict"] == args.verdict
+        and thread["followups"]
+        and not thread["new_replies"]
+    )
+    if (
+        args.verdict == "open"
+        and not already
+        and not thread["may_follow_up"]
+        and not args.user_approved
+    ):
+        sys.exit(
+            f"The thread already has {MAX_OPEN_FOLLOWUPS} follow-ups that left it open. "
+            "Ask the user how to go on; nothing was posted."
+        )
     reply = None
     if not already:
-        reply = graphql(host, REPLY, thread=args.thread,
-                        body=with_marker(body, args.sha, args.verdict)
-                        )["addPullRequestReviewThreadReply"]["comment"]["url"]
+        reply = graphql(
+            host, REPLY, thread=args.thread, body=with_marker(body, args.sha, args.verdict)
+        )["addPullRequestReviewThreadReply"]["comment"]["url"]
         record = read_record(target)
         record["notes"].pop(args.thread, None)
         if args.verdict == "open" and args.thread in record["resolved"]:
@@ -407,17 +474,24 @@ def cmd_answer(target, args):
     resolved = False
     if args.verdict in CLOSING and thread["can_resolve"]:
         try:
-            resolved = graphql(host, RESOLVE,
-                               thread=args.thread)["resolveReviewThread"]["thread"]["isResolved"]
+            resolved = graphql(host, RESOLVE, thread=args.thread)["resolveReviewThread"]["thread"][
+                "isResolved"
+            ]
         except GitHubError as error:
-            sys.exit(f"The reply is posted but resolving failed: {error}. "
-                     "Run the same command again; it will not post the reply twice.")
+            sys.exit(
+                f"The reply is posted but resolving failed: {error}. "
+                "Run the same command again; it will not post the reply twice."
+            )
         record = read_record(target)
         if resolved and args.thread not in record["resolved"]:
             record["resolved"].append(args.thread)
             save_record(target, record)
-    return {"reply_url": reply, "reply_already_posted": bool(already), "resolved": resolved,
-            "can_resolve": thread["can_resolve"]}
+    return {
+        "reply_url": reply,
+        "reply_already_posted": bool(already),
+        "resolved": resolved,
+        "can_resolve": thread["can_resolve"],
+    }
 
 
 def pr_url(value):
@@ -458,9 +532,13 @@ def main():
     answer.add_argument("--body-file", required=True)
     answer.add_argument("--user-approved", action="store_true")
     args = parser.parse_args()
-    handler = {"state": cmd_state, "post": cmd_post, "record": cmd_record,
-               "note": cmd_note,
-               "answer": cmd_answer}[args.command]
+    handler = {
+        "state": cmd_state,
+        "post": cmd_post,
+        "record": cmd_record,
+        "note": cmd_note,
+        "answer": cmd_answer,
+    }[args.command]
     try:
         result = handler(args.url, args)
     except GitHubError as error:

@@ -20,8 +20,10 @@ import tempfile
 import time
 
 URL_RE = re.compile(r"^https://([^/\s]+)/([\w.-]+)/([\w.-]+)/pull/(\d+)(?:[/?#].*)?$")
-AI_MARKER_RE = re.compile(r"<!-- pr-review sha=([0-9a-f]{40}) verdict=\w+"
-                          r"(?: reviewed=([0-9a-f]{40}))? -->")
+AI_MARKER_RE = re.compile(
+    r"<!-- pr-review sha=([0-9a-f]{40}) verdict=\w+"
+    r"(?: reviewed=([0-9a-f]{40}))? -->"
+)
 NOT_RUN = {"SKIPPED", "NEUTRAL"}
 MERGEABLE_TRIES = 4
 
@@ -80,15 +82,19 @@ def graphql(host, query, **variables):
     result = subprocess.run(
         ["gh", "api", "graphql", "--hostname", host, "--input", "-"],
         input=json.dumps({"query": query, "variables": variables}),
-        capture_output=True, text=True)
+        capture_output=True,
+        text=True,
+    )
     try:
         payload = json.loads(result.stdout)
     except ValueError:
         payload = {}
     if result.returncode != 0 or payload.get("errors") or not payload.get("data"):
         messages = [e.get("message", "unknown error") for e in payload.get("errors") or []]
-        sys.exit("GitHub request failed: "
-                 + ("; ".join(messages) or result.stderr.strip() or "gh returned no data"))
+        sys.exit(
+            "GitHub request failed: "
+            + ("; ".join(messages) or result.stderr.strip() or "gh returned no data")
+        )
     return payload["data"]
 
 
@@ -106,8 +112,9 @@ def connection(host, node_id, kind, field, selection):
 
 
 def save(text, suffix):
-    with tempfile.NamedTemporaryFile("w", prefix="merge-check-", suffix=suffix, delete=False,
-                                     encoding="utf-8") as file:
+    with tempfile.NamedTemporaryFile(
+        "w", prefix="merge-check-", suffix=suffix, delete=False, encoding="utf-8"
+    ) as file:
         file.write(text)
     return file.name
 
@@ -115,9 +122,19 @@ def save(text, suffix):
 def diff_file(target):
     host, owner, name, number = target
     result = subprocess.run(
-        ["gh", "api", "--hostname", host, "-H", "Accept: application/vnd.github.diff",
-         f"repos/{owner}/{name}/pulls/{number}"],
-        capture_output=True, text=True, errors="replace")
+        [
+            "gh",
+            "api",
+            "--hostname",
+            host,
+            "-H",
+            "Accept: application/vnd.github.diff",
+            f"repos/{owner}/{name}/pulls/{number}",
+        ],
+        capture_output=True,
+        text=True,
+        errors="replace",
+    )
     return save(result.stdout, ".diff") if result.returncode == 0 else None
 
 
@@ -128,17 +145,26 @@ def reviewers(reviews, head):
         comments = review["comments"]["nodes"]
         only_replies = comments and all(c["replyTo"] for c in comments)
         if review["state"] == "PENDING" or (
-                review["state"] == "COMMENTED" and not review["body"].strip() and only_replies):
+            review["state"] == "COMMENTED" and not review["body"].strip() and only_replies
+        ):
             continue
         author = review["author"] or {}
         marker = next(filter(None, (AI_MARKER_RE.search(c["body"]) for c in comments)), None)
         covered = (marker and marker.group(2)) or (review["commit"] or {}).get("oid")
         by = "bot" if author.get("__typename") == "Bot" else "person"
-        result.append({"author": author.get("login"), "by": "pr-review" if marker else by,
-                       "state": review["state"], "at": review["submittedAt"],
-                       "url": review["url"], "has_body": bool(review["body"].strip()),
-                       "line_comments": review["comments"]["totalCount"],
-                       "commit": covered, "on_head": covered == head})
+        result.append(
+            {
+                "author": author.get("login"),
+                "by": "pr-review" if marker else by,
+                "state": review["state"],
+                "at": review["submittedAt"],
+                "url": review["url"],
+                "has_body": bool(review["body"].strip()),
+                "line_comments": review["comments"]["totalCount"],
+                "commit": covered,
+                "on_head": covered == head,
+            }
+        )
     return result
 
 
@@ -184,8 +210,10 @@ def superseded(entry, entries):
     """
     related = [e for e in entries if e["key"] == entry["key"] and e is not entry]
     if entry["group"] == "not_run":
-        return any(e["name"] == entry["name"]
-                   and (e["group"] != "not_run" or e["suite"] > entry["suite"]) for e in related)
+        return any(
+            e["name"] == entry["name"] and (e["group"] != "not_run" or e["suite"] > entry["suite"])
+            for e in related
+        )
     newer = [e for e in related if e["suite"] > entry["suite"]]
     ran = [e for e in newer if e["group"] != "not_run"]
     if any(e["name"] == entry["name"] for e in ran):
@@ -198,39 +226,71 @@ def run_entries(contexts, suites):
     keys = {s["databaseId"]: suite_key(s) for s in suites}
     for item in contexts:
         suite = item["checkSuite"]["databaseId"]
-        entries.append({"key": keys.get(suite, ("suite", suite)), "suite": suite,
-                        "whole_run": False, "group": outcome(item["status"], item["conclusion"]),
-                        "name": item["name"], "state": item["conclusion"] or item["status"],
-                        "link": item["detailsUrl"], "required": item["isRequired"]})
+        entries.append(
+            {
+                "key": keys.get(suite, ("suite", suite)),
+                "suite": suite,
+                "whole_run": False,
+                "group": outcome(item["status"], item["conclusion"]),
+                "name": item["name"],
+                "state": item["conclusion"] or item["status"],
+                "link": item["detailsUrl"],
+                "required": item["isRequired"],
+            }
+        )
     for suite in suites:
         run = suite["workflowRun"]
         group = outcome(suite["status"], suite["conclusion"])
         # A job gets its check run only once it is ready to start, and a run that
         # waits for approval or fails to start has none.
-        if run and group in ("failed", "pending") and not any(
-                e["suite"] == suite["databaseId"] and e["group"] == group for e in entries):
-            entries.append({"key": suite_key(suite), "suite": suite["databaseId"],
-                            "whole_run": True, "group": group,
-                            "name": f"workflow: {run['workflow']['name']}",
-                            "state": suite["conclusion"] or suite["status"],
-                            "link": run["url"], "required": None})
+        if (
+            run
+            and group in ("failed", "pending")
+            and not any(e["suite"] == suite["databaseId"] and e["group"] == group for e in entries)
+        ):
+            entries.append(
+                {
+                    "key": suite_key(suite),
+                    "suite": suite["databaseId"],
+                    "whole_run": True,
+                    "group": group,
+                    "name": f"workflow: {run['workflow']['name']}",
+                    "state": suite["conclusion"] or suite["status"],
+                    "link": run["url"],
+                    "required": None,
+                }
+            )
     return [e for e in entries if not superseded(e, entries)]
 
 
 def checks(host, commit, number):
     contexts = []
     if commit["statusCheckRollup"]:
-        contexts = connection(host, commit["statusCheckRollup"]["id"], "StatusCheckRollup",
-                              "contexts(first: 100, after: $after)", CONTEXT % (number, number))
-    suites = connection(host, commit["id"], "Commit", "checkSuites(first: 100, after: $after)",
-                        SUITE)
+        contexts = connection(
+            host,
+            commit["statusCheckRollup"]["id"],
+            "StatusCheckRollup",
+            "contexts(first: 100, after: $after)",
+            CONTEXT % (number, number),
+        )
+    suites = connection(
+        host, commit["id"], "Commit", "checkSuites(first: 100, after: $after)", SUITE
+    )
     entries = run_entries([c for c in contexts if c["__typename"] == "CheckRun"], suites)
     for item in contexts:
         if item["__typename"] == "StatusContext":
-            group = {"SUCCESS": "passed", "PENDING": "pending",
-                     "EXPECTED": "pending"}.get(item["state"], "failed")
-            entries.append({"group": group, "name": item["context"], "state": item["state"],
-                            "link": item["targetUrl"], "required": item["isRequired"]})
+            group = {"SUCCESS": "passed", "PENDING": "pending", "EXPECTED": "pending"}.get(
+                item["state"], "failed"
+            )
+            entries.append(
+                {
+                    "group": group,
+                    "name": item["context"],
+                    "state": item["state"],
+                    "link": item["targetUrl"],
+                    "required": item["isRequired"],
+                }
+            )
     result = {"failed": [], "pending": [], "not_run": [], "passed": []}
     for entry in entries:
         result[entry["group"]].append({k: entry[k] for k in ("name", "state", "link", "required")})
@@ -239,7 +299,9 @@ def checks(host, commit, number):
 
 def ci_gate(ci):
     if ci["failed"]:
-        return "fail", "not green: " + ", ".join(f"{c['name']} ({c['state']})" for c in ci["failed"])
+        return "fail", "not green: " + ", ".join(
+            f"{c['name']} ({c['state']})" for c in ci["failed"]
+        )
     if ci["pending"]:
         return "wait", "pending: " + ", ".join(c["name"] for c in ci["pending"])
     if not ci["passed"]:
@@ -266,9 +328,11 @@ def merge_gate(pr, ci):
     if status == "BLOCKED":
         if ci["pending"]:
             return "wait", "blocked while checks are pending"
-        return "fail", ("a branch rule blocks the merge. GitHub does not say which: a failed "
-                        "check, a required check that never reported, or a rule that every "
-                        "conversation is resolved, nits included, are the usual ones")
+        return "fail", (
+            "a branch rule blocks the merge. GitHub does not say which: a failed "
+            "check, a required check that never reported, or a rule that every "
+            "conversation is resolved, nits included, are the usual ones"
+        )
     if status == "UNKNOWN":
         return "wait", "GitHub has not computed the merge state yet"
     return "pass", status
@@ -276,14 +340,22 @@ def merge_gate(pr, ci):
 
 def comment_text(connection_page):
     nodes = connection_page["nodes"]
-    return {"comments_not_shown": connection_page["totalCount"] - len(nodes),
-            "comments": [{"author": login(c["author"]), "at": c["createdAt"], "body": c["body"]}
-                         for c in nodes]}
+    return {
+        "comments_not_shown": connection_page["totalCount"] - len(nodes),
+        "comments": [
+            {"author": login(c["author"]), "at": c["createdAt"], "body": c["body"]} for c in nodes
+        ],
+    }
 
 
 def thread_text(thread):
-    return {"path": thread["path"], "line": thread["line"], "outdated": thread["isOutdated"],
-            "url": thread["comments"]["nodes"][0]["url"], **comment_text(thread["comments"])}
+    return {
+        "path": thread["path"],
+        "line": thread["line"],
+        "outdated": thread["isOutdated"],
+        "url": thread["comments"]["nodes"][0]["url"],
+        **comment_text(thread["comments"]),
+    }
 
 
 def pr_url(value):
@@ -315,20 +387,29 @@ def main():
 
     ci = checks(host, commit, number)
     # The viewer's own unsubmitted draft comments come back as threads too.
-    threads = [t for t in of_pr("reviewThreads(first: 50, after: $after)", THREAD)
-               if t["comments"]["nodes"] and t["comments"]["nodes"][0]["state"] != "PENDING"]
-    reviews = of_pr("reviews(first: 100, after: $after)",
-                    "url body state submittedAt isMinimized author { __typename login } "
-                    "commit { oid } "
-                    "comments(first: 50) { totalCount nodes { body replyTo { id } } }")
-    issues = of_pr("closingIssuesReferences(first: 20, after: $after)",
-                   "url title body comments(last: 50) "
-                   "{ totalCount nodes { body createdAt author { login } } }")
+    threads = [
+        t
+        for t in of_pr("reviewThreads(first: 50, after: $after)", THREAD)
+        if t["comments"]["nodes"] and t["comments"]["nodes"][0]["state"] != "PENDING"
+    ]
+    reviews = of_pr(
+        "reviews(first: 100, after: $after)",
+        "url body state submittedAt isMinimized author { __typename login } "
+        "commit { oid } "
+        "comments(first: 50) { totalCount nodes { body replyTo { id } } }",
+    )
+    issues = of_pr(
+        "closingIssuesReferences(first: 20, after: $after)",
+        "url title body comments(last: 50) "
+        "{ totalCount nodes { body createdAt author { login } } }",
+    )
     diff = diff_file(target)
-    comments = of_pr("comments(first: 100, after: $after)",
-                     "url body createdAt isMinimized author { login }")
-    opinions = of_pr("latestOpinionatedReviews(first: 100, after: $after)",
-                     "url state author { login }")
+    comments = of_pr(
+        "comments(first: 100, after: $after)", "url body createdAt isMinimized author { login }"
+    )
+    opinions = of_pr(
+        "latestOpinionatedReviews(first: 100, after: $after)", "url state author { login }"
+    )
 
     if load_pr(target)["headRefOid"] != pr["headRefOid"] or commit["oid"] != pr["headRefOid"]:
         sys.exit("The head moved while reading the PR. Run the command again.")
@@ -336,43 +417,74 @@ def main():
     objections = [r for r in opinions if r["state"] == "CHANGES_REQUESTED"]
     gates = {
         "not_draft": ("fail", "the PR is a draft") if pr["isDraft"] else ("pass", ""),
-        "no_conflict": {"MERGEABLE": ("pass", ""),
-                        "CONFLICTING": ("fail", f"conflicts with {pr['baseRefName']}"),
-                        }.get(pr["mergeable"], ("wait", "GitHub has not computed it yet")),
+        "no_conflict": {
+            "MERGEABLE": ("pass", ""),
+            "CONFLICTING": ("fail", f"conflicts with {pr['baseRefName']}"),
+        }.get(pr["mergeable"], ("wait", "GitHub has not computed it yet")),
         "ci_green": ci_gate(ci),
         "no_changes_requested": (
             ("fail", "; ".join(f"{login(r['author'])}: {r['url']}" for r in objections))
-            if objections else ("pass", "")),
+            if objections
+            else ("pass", "")
+        ),
         "branch_rules": merge_gate(pr, ci),
     }
     unresolved = [t for t in threads if not t["isResolved"]]
-    outside = [{"kind": "review", "author": login(r["author"]), "at": r["submittedAt"],
-                "state": r["state"], "url": r["url"], "body": r["body"]}
-               for r in reviews if r["body"].strip() and r["state"] != "PENDING" and not r["isMinimized"]]
-    outside += [{"kind": "comment", "author": login(c["author"]), "at": c["createdAt"],
-                 "url": c["url"], "body": c["body"]}
-                for c in comments if not c["isMinimized"]]
+    outside = [
+        {
+            "kind": "review",
+            "author": login(r["author"]),
+            "at": r["submittedAt"],
+            "state": r["state"],
+            "url": r["url"],
+            "body": r["body"],
+        }
+        for r in reviews
+        if r["body"].strip() and r["state"] != "PENDING" and not r["isMinimized"]
+    ]
+    outside += [
+        {
+            "kind": "comment",
+            "author": login(c["author"]),
+            "at": c["createdAt"],
+            "url": c["url"],
+            "body": c["body"],
+        }
+        for c in comments
+        if not c["isMinimized"]
+    ]
 
     text = {
         "pr_body": body,
-        "linked_issues": [{"url": i["url"], "title": i["title"], "body": i["body"],
-                           **comment_text(i["comments"])} for i in issues],
+        "linked_issues": [
+            {"url": i["url"], "title": i["title"], "body": i["body"], **comment_text(i["comments"])}
+            for i in issues
+        ],
         "unresolved_threads": [thread_text(t) for t in unresolved],
         "resolved_threads": [thread_text(t) for t in threads if t["isResolved"]],
         "outside_threads": sorted(outside, key=lambda entry: entry["at"]),
     }
 
-    json.dump({
-        "pr": pr,
-        "gates": {name: {"status": s, "detail": d} for name, (s, d) in gates.items()},
-        "checks": {"failed": ci["failed"], "pending": ci["pending"], "not_run": ci["not_run"],
-                   "passed": len(ci["passed"])},
-        "threads": {"total": len(threads), "unresolved": len(unresolved)},
-        "outside_threads": len(outside),
-        "reviews": reviewers(reviews, pr["headRefOid"]),
-        "text_file": save(json.dumps(text, indent=2, ensure_ascii=False), ".json"),
-        "diff_file": diff,
-    }, sys.stdout, indent=2, ensure_ascii=False)
+    json.dump(
+        {
+            "pr": pr,
+            "gates": {name: {"status": s, "detail": d} for name, (s, d) in gates.items()},
+            "checks": {
+                "failed": ci["failed"],
+                "pending": ci["pending"],
+                "not_run": ci["not_run"],
+                "passed": len(ci["passed"]),
+            },
+            "threads": {"total": len(threads), "unresolved": len(unresolved)},
+            "outside_threads": len(outside),
+            "reviews": reviewers(reviews, pr["headRefOid"]),
+            "text_file": save(json.dumps(text, indent=2, ensure_ascii=False), ".json"),
+            "diff_file": diff,
+        },
+        sys.stdout,
+        indent=2,
+        ensure_ascii=False,
+    )
     print()
 
 

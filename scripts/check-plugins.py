@@ -17,8 +17,9 @@ CATALOG = ".claude-plugin/marketplace.json"
 
 
 def git(*args):
-    return subprocess.run(("git", *args), cwd=ROOT, check=True, stdout=subprocess.PIPE,
-                          text=True).stdout
+    return subprocess.run(
+        ("git", *args), cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True
+    ).stdout
 
 
 def manifest_path(name):
@@ -44,9 +45,13 @@ def manifest_problems(manifests, entries):
 
 def version_problems(manifests, base):
     start = git("merge-base", base, "HEAD").strip()
-    changed = {path.split("/")[1]
-               for path in git("diff", "--name-only", "--no-renames", "-z", start, "HEAD",
-                               "--", "plugins/").split("\0") if path}
+    changed = {
+        path.split("/")[1]
+        for path in git(
+            "diff", "--name-only", "--no-renames", "-z", start, "HEAD", "--", "plugins/"
+        ).split("\0")
+        if path
+    }
     for name in sorted(changed & manifests.keys()):
         path = manifest_path(name)
         if not git("ls-tree", "--name-only", start, "--", path):
@@ -58,10 +63,14 @@ def version_problems(manifests, base):
 
 
 def main():
-    manifests = {path.parent.parent.name: json.loads(path.read_text())
-                 for path in ROOT.glob("plugins/*/.claude-plugin/plugin.json")}
-    entries = {entry["source"].removeprefix("./plugins/"): entry
-               for entry in json.loads((ROOT / CATALOG).read_text())["plugins"]}
+    manifests = {
+        path.parent.parent.name: json.loads(path.read_text())
+        for path in ROOT.glob("plugins/*/.claude-plugin/plugin.json")
+    }
+    entries = {
+        entry["source"].removeprefix("./plugins/"): entry
+        for entry in json.loads((ROOT / CATALOG).read_text())["plugins"]
+    }
     problems = list(manifest_problems(manifests, entries))
     if len(sys.argv) > 1:
         problems += version_problems(manifests, sys.argv[1])

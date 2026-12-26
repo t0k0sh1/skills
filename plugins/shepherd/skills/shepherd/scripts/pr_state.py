@@ -60,8 +60,18 @@ def paginated(path):
 def review_threads(owner, name, pr):
     threads, after = [], None
     while True:
-        args = ["api", "graphql", "-f", f"query={THREADS_QUERY}",
-                "-F", f"owner={owner}", "-F", f"name={name}", "-F", f"pr={pr}"]
+        args = [
+            "api",
+            "graphql",
+            "-f",
+            f"query={THREADS_QUERY}",
+            "-F",
+            f"owner={owner}",
+            "-F",
+            f"name={name}",
+            "-F",
+            f"pr={pr}",
+        ]
         if after:
             args += ["-f", f"after={after}"]
         data = gh_json(*args)["data"]["repository"]["pullRequest"]["reviewThreads"]
@@ -86,9 +96,11 @@ def bucket(item):
 
 def checks(rollup):
     return [
-        {"name": item.get("name") or item.get("context"),
-         "bucket": bucket(item),
-         "link": item.get("detailsUrl") or item.get("targetUrl")}
+        {
+            "name": item.get("name") or item.get("context"),
+            "bucket": bucket(item),
+            "link": item.get("detailsUrl") or item.get("targetUrl"),
+        }
         for item in rollup or []
     ]
 
@@ -101,15 +113,26 @@ def main():
 
     repo = args.repo or gh_json("repo", "view", "--json", "nameWithOwner")["nameWithOwner"]
     owner, name = repo.split("/", 1)
-    pr = gh_json("pr", "view", str(args.pr), "--repo", repo, "--json",
-                 "number,url,state,isDraft,headRefName,headRefOid,baseRefName,"
-                 "mergeable,mergeStateStatus,reviewDecision,statusCheckRollup")
+    pr = gh_json(
+        "pr",
+        "view",
+        str(args.pr),
+        "--repo",
+        repo,
+        "--json",
+        "number,url,state,isDraft,headRefName,headRefOid,baseRefName,"
+        "mergeable,mergeStateStatus,reviewDecision,statusCheckRollup",
+    )
     check_list = checks(pr.pop("statusCheckRollup"))
 
     me = gh_json("api", "user")["login"]
     issue_comments = paginated(f"repos/{repo}/issues/{args.pr}/comments")
-    acked = {m for c in issue_comments if c["user"]["login"] == me
-             for m in ACK_RE.findall(c["body"] or "")}
+    acked = {
+        m
+        for c in issue_comments
+        if c["user"]["login"] == me
+        for m in ACK_RE.findall(c["body"] or "")
+    }
 
     open_threads = [
         {
@@ -131,8 +154,15 @@ def main():
     for r in paginated(f"repos/{repo}/pulls/{args.pr}/reviews"):
         marker = f"review:{r['id']}"
         if (r["body"] or "").strip() and marker not in acked:
-            open_reviews.append({"ack": marker, "author": r["user"]["login"],
-                                 "state": r["state"], "url": r["html_url"], "body": r["body"]})
+            open_reviews.append(
+                {
+                    "ack": marker,
+                    "author": r["user"]["login"],
+                    "state": r["state"],
+                    "url": r["html_url"],
+                    "body": r["body"],
+                }
+            )
 
     open_comments = []
     for c in issue_comments:
@@ -140,8 +170,9 @@ def main():
         own_answer = c["user"]["login"] == me and ACK_RE.search(c["body"] or "")
         if own_answer or marker in acked:
             continue
-        open_comments.append({"ack": marker, "author": c["user"]["login"],
-                              "url": c["html_url"], "body": c["body"]})
+        open_comments.append(
+            {"ack": marker, "author": c["user"]["login"], "url": c["html_url"], "body": c["body"]}
+        )
 
     pending = [c["name"] for c in check_list if c["bucket"] == "pending"]
     failing = [c["name"] for c in check_list if c["bucket"] == "fail"]
@@ -166,19 +197,27 @@ def main():
     if pr["mergeStateStatus"] == "BEHIND":
         blockers.append("behind_base")
     if pr["mergeStateStatus"] == "BLOCKED" and not blockers:
-        blockers.append("approval_required" if pr["reviewDecision"] == "REVIEW_REQUIRED"
-                        else "blocked_by_branch_protection")
+        blockers.append(
+            "approval_required"
+            if pr["reviewDecision"] == "REVIEW_REQUIRED"
+            else "blocked_by_branch_protection"
+        )
 
-    json.dump({
-        "repo": repo,
-        "pr": pr,
-        "checks": {"pending": pending, "failing": failing, "all": check_list},
-        "unresolved_threads": open_threads,
-        "unanswered_reviews": open_reviews,
-        "unanswered_comments": open_comments,
-        "blockers": blockers,
-        "done": not blockers,
-    }, sys.stdout, indent=2, ensure_ascii=False)
+    json.dump(
+        {
+            "repo": repo,
+            "pr": pr,
+            "checks": {"pending": pending, "failing": failing, "all": check_list},
+            "unresolved_threads": open_threads,
+            "unanswered_reviews": open_reviews,
+            "unanswered_comments": open_comments,
+            "blockers": blockers,
+            "done": not blockers,
+        },
+        sys.stdout,
+        indent=2,
+        ensure_ascii=False,
+    )
     print()
 
 

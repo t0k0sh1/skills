@@ -21,10 +21,14 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlparse
 
-PR_FIELDS = ("number,url,state,headRefOid,headRepositoryOwner,baseRefName,"
-             "mergeCommit,author,mergedBy")
-LONG_LIVED_RE = re.compile(r"(main|master|trunk|dev|develop|development|staging|stage|"
-                           r"prod|production|gh-pages|releases?([/-].*)?)$", re.IGNORECASE)
+PR_FIELDS = (
+    "number,url,state,headRefOid,headRepositoryOwner,baseRefName,mergeCommit,author,mergedBy"
+)
+LONG_LIVED_RE = re.compile(
+    r"(main|master|trunk|dev|develop|development|staging|stage|"
+    r"prod|production|gh-pages|releases?([/-].*)?)$",
+    re.IGNORECASE,
+)
 OWN_WORK_RE = re.compile(r"(commit|cherry-pick|revert|am)\b")
 SCP_URL_RE = re.compile(r"^(?:[^@/]+@)?([^:/]+):(?!//)(.+)$")
 JOBS = 8
@@ -52,15 +56,14 @@ def succeeds(*args):
 def heads(prefix):
     out = run("git", "for-each-ref", "--format=%(refname)%09%(objectname)%09%(symref)", prefix)
     rows = (line.split("\t") for line in out.splitlines())
-    return {name[len(prefix):]: oid for name, oid, symref in rows if not symref}
+    return {name[len(prefix) :]: oid for name, oid, symref in rows if not symref}
 
 
 def contains(descendant, tip):
     if descendant == tip:
         return True
     if not succeeds("git", "cat-file", "-e", f"{descendant}^{{commit}}"):
-        if not succeeds("git", "fetch", "--quiet", "--no-write-fetch-head",
-                        "origin", descendant):
+        if not succeeds("git", "fetch", "--quiet", "--no-write-fetch-head", "origin", descendant):
             return False
     return succeeds("git", "merge-base", "--is-ancestor", tip, descendant)
 
@@ -86,8 +89,9 @@ def origin_slug():
     if not host:
         raise CommandError(f"origin is not a GitHub URL: {url}")
     if ssh:
-        config = dict(line.split(" ", 1) for line in run("ssh", "-G", host).splitlines()
-                      if " " in line)
+        config = dict(
+            line.split(" ", 1) for line in run("ssh", "-G", host).splitlines() if " " in line
+        )
         host = config.get("hostname", host)
         if host == "ssh.github.com":
             host = "github.com"
@@ -98,8 +102,9 @@ class GitHub:
     def __init__(self):
         slug = origin_slug()
         host = slug.split("/")[0]
-        info = json.loads(run("gh", "repo", "view", slug, "--json",
-                              "nameWithOwner,owner,parent,defaultBranchRef"))
+        info = json.loads(
+            run("gh", "repo", "view", slug, "--json", "nameWithOwner,owner,parent,defaultBranchRef")
+        )
         self.host = host
         self.origin = f"{host}/{info['nameWithOwner']}"
         self.owner = login(info["owner"])
@@ -110,29 +115,78 @@ class GitHub:
             parent = info["parent"]
             self.parent = f"{host}/{login(parent['owner'])}/{parent['name']}"
             self.defaults[self.parent] = run(
-                "gh", "repo", "view", self.parent, "--json", "defaultBranchRef",
-                "--jq", ".defaultBranchRef.name")
+                "gh",
+                "repo",
+                "view",
+                self.parent,
+                "--json",
+                "defaultBranchRef",
+                "--jq",
+                ".defaultBranchRef.name",
+            )
         self.me = self.api("user", ".login")
 
     def api(self, path, jq):
         return run("gh", "api", "--hostname", self.host, path, "--jq", jq)
 
     def prs_from(self, branch, repos=None):
-        return [{**pr, "repo": repo} for repo in repos or self.defaults
-                for pr in json.loads(run("gh", "pr", "list", "-R", repo, "--head", branch,
-                                         "--state", "all", "--limit", "100",
-                                         "--json", PR_FIELDS))]
+        return [
+            {**pr, "repo": repo}
+            for repo in repos or self.defaults
+            for pr in json.loads(
+                run(
+                    "gh",
+                    "pr",
+                    "list",
+                    "-R",
+                    repo,
+                    "--head",
+                    branch,
+                    "--state",
+                    "all",
+                    "--limit",
+                    "100",
+                    "--json",
+                    PR_FIELDS,
+                )
+            )
+        ]
 
     def is_base(self, branch):
-        return any(run("gh", "pr", "list", "-R", repo, "--base", branch,
-                       "--state", "all", "--limit", "1", "--json", "number") != "[]"
-                   for repo in self.defaults)
+        return any(
+            run(
+                "gh",
+                "pr",
+                "list",
+                "-R",
+                repo,
+                "--base",
+                branch,
+                "--state",
+                "all",
+                "--limit",
+                "1",
+                "--json",
+                "number",
+            )
+            != "[]"
+            for repo in self.defaults
+        )
 
     def protected_branches(self):
         repo = self.origin.split("/", 1)[1]
-        return set(run("gh", "api", "--hostname", self.host, "--paginate",
-                       f"repos/{repo}/branches?protected=true&per_page=100",
-                       "--jq", ".[].name").splitlines())
+        return set(
+            run(
+                "gh",
+                "api",
+                "--hostname",
+                self.host,
+                "--paginate",
+                f"repos/{repo}/branches?protected=true&per_page=100",
+                "--jq",
+                ".[].name",
+            ).splitlines()
+        )
 
     def parent_head(self):
         repo = self.parent.split("/", 1)[1]
@@ -157,9 +211,12 @@ class GitHub:
             targets.append(remotes[base])
         if any(contains(target, commit) for target in targets):
             return True
-        return any(parent["state"] == "MERGED" and contains(parent["headRefOid"], commit)
-                   and self.landed(parent, remotes, (*seen, (repo, base)))
-                   for parent in self.prs_from(base, [repo]))
+        return any(
+            parent["state"] == "MERGED"
+            and contains(parent["headRefOid"], commit)
+            and self.landed(parent, remotes, (*seen, (repo, base)))
+            for parent in self.prs_from(base, [repo])
+        )
 
 
 def long_lived(github, name, prs, protected):
@@ -188,8 +245,11 @@ def judge_remote(github, name, tip, remotes, protected):
         return False, "has commits that are not in its merged PR", merged[0]["url"]
     landed = [pr for pr in covering if github.landed(pr, remotes)]
     if not landed:
-        return False, f"merged into {covering[0]['baseRefName']}, which never reached " \
-                      "the default branch", covering[0]["url"]
+        return (
+            False,
+            f"merged into {covering[0]['baseRefName']}, which never reached the default branch",
+            covering[0]["url"],
+        )
     url = landed[0]["url"]
     if not any(github.mine(pr) for pr in landed):
         return False, "someone else's merged PR", url
@@ -202,11 +262,17 @@ def judge_remote(github, name, tip, remotes, protected):
 def judge_local(github, name, tip, main_oid, remotes, protected, on_remote):
     """Return (delete, reason, merged PR URL)."""
     prs = github.prs_from(name) if github else []
-    if any(pr["state"] == "OPEN" and (github.from_origin(pr) or pr["headRefOid"] == tip)
-           for pr in prs):
+    if any(
+        pr["state"] == "OPEN" and (github.from_origin(pr) or pr["headRefOid"] == tip) for pr in prs
+    ):
         return False, "has an open PR", None
-    landed = [pr for pr in prs if pr["state"] == "MERGED"
-              and contains(pr["headRefOid"], tip) and github.landed(pr, remotes)]
+    landed = [
+        pr
+        for pr in prs
+        if pr["state"] == "MERGED"
+        and contains(pr["headRefOid"], tip)
+        and github.landed(pr, remotes)
+    ]
     url = landed[0]["url"] if landed else None
     if not landed and not contains(main_oid, tip):
         ahead = run("git", "rev-list", "--count", f"{main_oid}..{tip}")
@@ -260,8 +326,15 @@ def delete_remote(rows, result):
     for row in rows:
         announce("remote", row)
     leases = [f"--force-with-lease=refs/heads/{row['branch']}:{row['sha']}" for row in rows]
-    done = execute("git", "push", "--porcelain", "--no-verify", *leases, "origin",
-                   *(f":refs/heads/{row['branch']}" for row in rows))
+    done = execute(
+        "git",
+        "push",
+        "--porcelain",
+        "--no-verify",
+        *leases,
+        "origin",
+        *(f":refs/heads/{row['branch']}" for row in rows),
+    )
     status = {}
     for line in done.stdout.splitlines():
         parts = line.split("\t")
@@ -276,9 +349,11 @@ def delete_remote(rows, result):
 
 
 def delete_local(rows, result):
-    in_use = {line.removeprefix("branch refs/heads/")
-              for line in run("git", "worktree", "list", "--porcelain").splitlines()
-              if line.startswith("branch ")}
+    in_use = {
+        line.removeprefix("branch refs/heads/")
+        for line in run("git", "worktree", "list", "--porcelain").splitlines()
+        if line.startswith("branch ")
+    }
     for row in rows:
         if row["branch"] in in_use:
             row["reason"] += ", but it is checked out in a worktree"
@@ -318,25 +393,45 @@ def tidy(github, default, local_only, result):
         if github.parent and not contains(main_oid, github.parent_head()):
             result["problems"].append(
                 f"origin/{default} is behind {github.parent}, so {default} may lack the merged "
-                "work until the fork is synced")
+                "work until the fork is synced"
+            )
         protected = github.protected_branches()
     if github and not local_only:
-        delete_remote(split("remote", judge_all(
-            lambda name, tip: judge_remote(github, name, tip, remotes, protected), others),
-            result), result)
+        delete_remote(
+            split(
+                "remote",
+                judge_all(
+                    lambda name, tip: judge_remote(github, name, tip, remotes, protected), others
+                ),
+                result,
+            ),
+            result,
+        )
         on_remote = {row["branch"] for row in result["kept"]}
 
     locals_ = {name: tip for name, tip in heads("refs/heads/").items() if name != default}
-    delete_local(split("local", judge_all(
-        lambda name, tip: judge_local(github, name, tip, main_oid, remotes, protected,
-                                      name in on_remote),
-        locals_), result), result)
+    delete_local(
+        split(
+            "local",
+            judge_all(
+                lambda name, tip: judge_local(
+                    github, name, tip, main_oid, remotes, protected, name in on_remote
+                ),
+                locals_,
+            ),
+            result,
+        ),
+        result,
+    )
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--local", action="store_true",
-                        help="only delete local branches; leave origin and the checkout alone")
+    parser.add_argument(
+        "--local",
+        action="store_true",
+        help="only delete local branches; leave origin and the checkout alone",
+    )
     local_only = parser.parse_args().local
     try:
         run("git", "rev-parse", "--show-toplevel")
@@ -344,8 +439,13 @@ def main():
     except CommandError as error:
         sys.exit(f"nothing was changed: {error}")
 
-    result = {"started_on": run("git", "branch", "--show-current"),
-              "problems": [], "deleted_local": [], "deleted_remote": [], "kept": []}
+    result = {
+        "started_on": run("git", "branch", "--show-current"),
+        "problems": [],
+        "deleted_local": [],
+        "deleted_remote": [],
+        "kept": [],
+    }
     github = None
     try:
         github = GitHub()
@@ -353,8 +453,9 @@ def main():
     except (CommandError, OSError) as error:
         result["problems"].append(
             f"GitHub could not be read, so branches merged by squash or rebase are kept: {error}"
-            if local_only else
-            f"GitHub could not be read, so no remote branch was deleted: {error}")
+            if local_only
+            else f"GitHub could not be read, so no remote branch was deleted: {error}"
+        )
         head = execute("git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
         default = head.stdout.strip().removeprefix("origin/") or "main"
     result["default_branch"] = default
@@ -366,8 +467,9 @@ def main():
     except CommandError as error:
         result["problems"].append(f"stopped partway: {error}")
     finally:
-        result["now_on"] = execute("git", "branch", "--show-current").stdout.strip() \
-            or "detached HEAD"
+        result["now_on"] = (
+            execute("git", "branch", "--show-current").stdout.strip() or "detached HEAD"
+        )
         result["head"] = execute("git", "log", "-1", "--format=%h %s").stdout.strip()
         result["uncommitted"] = execute("git", "status", "--porcelain").stdout.splitlines()
         print(json.dumps(result, indent=2, ensure_ascii=False))

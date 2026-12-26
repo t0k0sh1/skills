@@ -34,7 +34,9 @@ def installs():
         name = key.partition("@")[0]
         for entry in entries:
             if entry.get("installPath"):
-                found.setdefault(name, []).append((entry.get("version", ""), Path(entry["installPath"])))
+                found.setdefault(name, []).append(
+                    (entry.get("version", ""), Path(entry["installPath"]))
+                )
     return found
 
 
@@ -85,15 +87,21 @@ def inject():
         f"RETRO OVERLAY for {name} ({path}). It amends the skill above; where they conflict, follow the overlay.",
     ]
     if status:
-        lines.append(f"This overlay is {status}. Tell the user to review it with /retro:retro overlays.")
+        lines.append(
+            f"This overlay is {status}. Tell the user to review it with /retro:retro overlays."
+        )
     lines.append("")
     lines.append(body)
-    print(json.dumps({
-        "hookSpecificOutput": {
-            "hookEventName": event.get("hook_event_name", ""),
-            "additionalContext": "\n".join(lines),
-        }
-    }))
+    print(
+        json.dumps(
+            {
+                "hookSpecificOutput": {
+                    "hookEventName": event.get("hook_event_name", ""),
+                    "additionalContext": "\n".join(lines),
+                }
+            }
+        )
+    )
 
 
 def check(quiet):
@@ -110,7 +118,9 @@ def check(quiet):
     if not rows:
         return
     if quiet:
-        print("RETRO: some skill overlays need review. Tell the user once, briefly, to run /retro:retro overlays.")
+        print(
+            "RETRO: some skill overlays need review. Tell the user once, briefly, to run /retro:retro overlays."
+        )
     print("\n".join(rows))
 
 
