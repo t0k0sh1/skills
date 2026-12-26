@@ -34,7 +34,7 @@ Only these comments survive:
 3. Delete every comment that is not kept. Remove commented-out code entirely.
 4. Where a deleted comment explained our own code, change that code so it reads without the comment: rename, extract a function or constant, or restructure. Stay inside the scope. If the change would reach outside it, do not make it; report it as open instead.
 5. For a removed suppression of a correctness or safety rule, fix the code the rule flagged. If the fix is outside the scope, restore the suppression and report it as open.
-6. For a true constraint comment ("do not remove", "keep this order"), propose the smallest type, test, or runtime check that enforces it and ask before adding it. If the user declines, delete the comment and report the constraint as unenforced.
+6. For a true constraint comment ("do not remove", "keep this order"), propose the smallest type, test, or runtime check that enforces it and ask before adding it, because it adds code that a request to remove comments did not ask for. If the user declines, delete the comment and report the constraint as unenforced.
 7. Verify: run the project's existing tests, type checker, or build for the touched files. Deleting comments must not change behavior; code changes from steps 4 and 5 must keep the checks passing.
 
 Do not commit.

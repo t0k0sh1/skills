@@ -13,7 +13,7 @@
       "name": "clear-output",
       "source": "./plugins/clear-output",
       "description": "Injects output rules at session start through a SessionStart hook: report what was done, then what is wrong or unverified, then what comes next, kept apart; and cut everything the reader does not need to understand, judge, or act.",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "category": "productivity",
       "keywords": [
         "hooks",
@@ -26,7 +26,7 @@
       "name": "rigor",
       "source": "./plugins/rigor",
       "description": "Two skills for work that needs rigor. /rigor:rigor matches the task to a playbook (investigation, bug fix, feature, grill me), interviews the user first when the request leaves intent open, copies the steps into the todo list, and applies a short set of engineering principles such as proving it works, fixing root causes, and writing no comments. /rigor:no-comments removes comments from changed code and reshapes code that needed one.",
-      "version": "0.9.0",
+      "version": "0.9.1",
       "category": "productivity",
       "keywords": [
         "skills",
@@ -40,7 +40,7 @@
       "name": "retro",
       "source": "./plugins/retro",
       "description": "/retro:retro turns lessons from the conversation, auto memory, and stale overlays into changes at the right place: a check, a hook or permission, a skill, an overlay on another plugin's skill, CLAUDE.md, or memory. It proposes first and writes only what the user approves. Hooks inject each overlay right after the skill it amends, and flag overlays whose target skill has changed since they were written.",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "category": "productivity",
       "keywords": [
         "skills",
@@ -54,7 +54,7 @@
       "name": "shepherd",
       "source": "./plugins/shepherd",
       "description": "/shepherd:shepherd reviews the change with /code-review (plus /security-review when it touches security, and codex-review when that plugin is installed), commits, pushes, and opens a GitHub pull request, then watches it on a self-paced /loop. Every finding from people or any bot, CodeRabbit included, is fixed, sent to an issue, or answered, and then resolved; the session stays free between passes so the user can answer at any time. Rebases on conflicts. Stops when every finding is closed, CI has finished green, and the PR is mergeable. Never merges.",
-      "version": "0.4.2",
+      "version": "0.4.3",
       "category": "productivity",
       "keywords": [
         "skills",
@@ -81,7 +81,7 @@
       "name": "bughunt",
       "source": "./plugins/bughunt",
       "description": "/bughunt:bughunt hunts for defects in the whole codebase or in the diff between two commits, through six lenses: functional, security, performance, resource leaks, concurrency, and error handling with data integrity. In codebase mode it splits the code into regions, hunts each region in parallel, then traces security and concurrency across regions; in range mode it runs one pass per lens. It verifies every candidate against the code before reporting it, and reports each finding with severity, a failure scenario, and evidence, plus what was and was not covered. It then asks, per finding, whether to file an issue, hand it to /rigor:rigor to fix, or do nothing. It never changes code.",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "category": "development",
       "keywords": [
         "skills",
@@ -108,7 +108,7 @@
       "name": "pr-review",
       "source": "./plugins/pr-review",
       "description": "/pr-review:pr-review takes a GitHub pull request URL and reviews it as a reviewer, for unmet requirements, omissions, wrong results, and documents that contradict the code only: it verifies the findings against the code, posts them as review threads without asking first, then watches the PR on a self-paced /loop. When the author pushes or replies, it checks each finding on the new code, resolves the fixed ones, and adds a follow-up comment to the unfixed ones. It touches only its own threads, and never pushes, approves, or merges.",
-      "version": "0.3.1",
+      "version": "0.3.2",
       "category": "productivity",
       "keywords": [
         "skills",

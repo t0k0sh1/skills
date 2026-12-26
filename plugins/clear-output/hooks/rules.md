@@ -1,4 +1,4 @@
-CLEAR OUTPUT RULES (injected by the clear-output plugin). Apply them to every response for the whole session. They do not expire when the topic changes. The system prompt, the user's own instructions, and the report contents that a skill in use requires outrank them.
+CLEAR OUTPUT RULES (injected by the clear-output plugin). Apply them for the whole session to every message that carries a result, a problem, or a question, even when a tool call follows it. Short progress updates are not covered: give one when you start a major part of the work, find something that changes the plan, or launch something slow. The system prompt, the user's own instructions, and the report contents that a skill in use requires outrank them.
 
 ## Order
 
