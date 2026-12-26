@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Return to the default branch after a merge and delete the merged branches.
 
-Usage: tidy.py
+Usage: tidy.py [--local]
+
+With --local it only fetches and deletes local branches: it neither switches or
+updates a branch nor changes anything on `origin`.
 
 Acts on the repository of the current directory and its `origin` remote without
 asking, and prints what it did as JSON. A branch is deleted only when its work
@@ -10,6 +13,7 @@ Each deletion is announced on stderr with its SHA before it happens, so that an
 interrupted run still shows what to restore.
 """
 
+import argparse
 import json
 import re
 import subprocess
@@ -297,16 +301,18 @@ def split(where, verdicts, result):
     return doomed
 
 
-def tidy(github, default, result):
+def tidy(github, default, local_only, result):
     main_ref = f"refs/remotes/origin/{default}"
     main_oid = run("git", "rev-parse", main_ref)
-    try:
-        switch_and_update(default, main_ref, result)
-    except CommandError as error:
-        result["problems"].append(f"could not switch to {default} or update it: {error}")
+    if not local_only:
+        try:
+            switch_and_update(default, main_ref, result)
+        except CommandError as error:
+            result["problems"].append(f"could not switch to {default} or update it: {error}")
 
     remotes = heads("refs/remotes/origin/")
     others = {name: tip for name, tip in remotes.items() if name != default}
+    on_remote = set(others)
     protected = set()
     if github:
         if github.parent and not contains(main_oid, github.parent_head()):
@@ -314,12 +320,11 @@ def tidy(github, default, result):
                 f"origin/{default} is behind {github.parent}, so {default} may lack the merged "
                 "work until the fork is synced")
         protected = github.protected_branches()
+    if github and not local_only:
         delete_remote(split("remote", judge_all(
             lambda name, tip: judge_remote(github, name, tip, remotes, protected), others),
             result), result)
         on_remote = {row["branch"] for row in result["kept"]}
-    else:
-        on_remote = set(others)
 
     locals_ = {name: tip for name, tip in heads("refs/heads/").items() if name != default}
     delete_local(split("local", judge_all(
@@ -329,6 +334,10 @@ def tidy(github, default, result):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--local", action="store_true",
+                        help="only delete local branches; leave origin and the checkout alone")
+    local_only = parser.parse_args().local
     try:
         run("git", "rev-parse", "--show-toplevel")
         run("git", "fetch", "--quiet", "--prune", "origin")
@@ -343,6 +352,8 @@ def main():
         default = github.default
     except (CommandError, OSError) as error:
         result["problems"].append(
+            f"GitHub could not be read, so branches merged by squash or rebase are kept: {error}"
+            if local_only else
             f"GitHub could not be read, so no remote branch was deleted: {error}")
         head = execute("git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
         default = head.stdout.strip().removeprefix("origin/") or "main"
@@ -351,7 +362,7 @@ def main():
         sys.exit(f"nothing was changed: origin/{default} does not exist")
 
     try:
-        tidy(github, default, result)
+        tidy(github, default, local_only, result)
     except CommandError as error:
         result["problems"].append(f"stopped partway: {error}")
     finally:
