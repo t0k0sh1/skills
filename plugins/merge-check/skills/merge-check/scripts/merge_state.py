@@ -138,7 +138,7 @@ def reviewers(reviews, head):
                        "state": review["state"], "at": review["submittedAt"],
                        "url": review["url"], "has_body": bool(review["body"].strip()),
                        "line_comments": review["comments"]["totalCount"],
-                       "on_head": covered == head})
+                       "commit": covered, "on_head": covered == head})
     return result
 
 

@@ -27,7 +27,7 @@ Judge the PR as it stands now, once, and report. `scripts/merge_state.py` lives 
 5. **Human judgment.** Read the whole of `diff_file`, in parts when it is long, and look for human calls as defined below; the threads and findings from steps 2 and 3 can hold some too, and `resolved_threads` and the issues' comments can hold the answer to one. When `diff_file` is null, read the changes per file with `gh api --paginate repos/<owner>/<repo>/pulls/<n>/files`. Read a file at the head SHA with `gh api` when a candidate depends on code outside the diff. The step is done when every changed file is accounted for; name any you could not read. This runs whatever the verdict is and does not change it.
 6. **Report**, in the user's language:
    - The verdict in the first line, with the short head SHA it holds for. In the second, whether a human has to look: at the calls listed, or not at all because an AI review is enough.
-   - The human calls, most costly to get wrong first: `file:line`, the question to answer, why the code cannot answer it, and what each answer leads to. If a person already settled one, leave it out; if a person reviewed the part without addressing the question, say so.
+   - The human calls, most costly to get wrong first: each `file:line` it covers, the question to answer, why it needs a human, and what each answer leads to. For critical handling with no open question, write what to confirm there instead of a question and its answers. Leave out the settled ones; if a person reviewed the part without settling it, say so.
    - Whether the AI review that "enough" rests on exists: an entry in `reviews` with `on_head` true whose `by` is `pr-review`, or is `bot` when its body or line comments show that it reviewed the code. An automated approval or a status message is not a review. If there is none, say that no AI review of this head is visible on the PR and that one is still to be run (`/pr-review:pr-review` or `/code-review`); a review run locally leaves no trace there.
    - Every blocker and undecided item, one line each, with its link: for a finding, who raised it and what it asks for; for a gate, its `detail`; for a check, its name and whether it is `required`.
    - Unresolved nits, listed apart as not blocking. If `branch_rules` failed without a named cause, add that these may be what blocks it.
@@ -39,12 +39,29 @@ A finding is a nit only when its own reviewer marks it as one: a `nit:` or `nitp
 
 ## Human call
 
-A human call is a question this PR raises whose answer is not in the code, the PR, or its issues, so a more careful AI review would not settle it either. It is one of:
+A human call is one of two things: critical handling, or an open question.
 
+**Critical handling** always needs a human, even when the code looks right and the requirement is written down. It is any change, refactoring and bug fixes included, to code that does one of these:
+
+- authentication or authorization
+- payments, or anything else that moves or calculates money
+- personal data
+- an operation that cannot be undone, such as deleting data
+
+Judge by what the changed code does, not by file names or words in the diff. Write one call per question or thing to confirm, listing every place it covers. Why it needs a human is its kind and what the change does there.
+
+It is settled only when a person reviewed that part and it has not changed since:
+
+- **Reviewed**: an entry in `reviews` whose `by` is `person` and whose `state` is `APPROVED`, or a person's own statement on the PR that they read that part. Agents post under their user's account, so a login proves nothing: the PR body, text with a `<!-- shepherd-ack` or `<!-- pr-review` marker, and a reply that reports a fix or gives evidence are not such a statement. When in doubt it is not settled.
+- **Not changed**: for a review with `on_head` false, read `gh api repos/<owner>/<repo>/compare/<commit>...<head>` with its `commit`; for a comment, look for commits after it in `gh api --paginate repos/<owner>/<repo>/pulls/<n>/commits`. When a later change touches the part, or you cannot tell, it is not settled.
+
+**An open question** is one this PR raises whose answer is not in the code, the PR, or its issues, so a more careful AI review would not settle it either. It is settled when a person has answered it; text that an agent wrote, as described above, is not a person's answer. It is one of:
+
+- **Business**: the change sets or alters a business rule, and nothing a person wrote settles whether it fits the business, is consistent with other business processes, or complies with laws and regulations. A requirement settles only the points it addresses.
 - **Intent**: the change picks a behavior, a trade-off, or a user-facing wording that no requirement asks for or that the sources leave open.
-- **Irreversible**: once merged or run it cannot be taken back, such as deleted or migrated data, a published API, or a stored format, and going ahead is a choice.
-- **Accountable**: someone has to accept a risk or an obligation: who may access what, money, personal data, a license, or trust in a new dependency.
+- **Lock-in**: merging commits to something others will depend on, such as a published API or a stored format, and going ahead is a choice.
+- **Accountable**: someone has to accept a risk or an obligation: a license, or trust in a new dependency.
 - **Outside the repository**: it is right only if something not visible here holds, such as production data, another system, an operating procedure, or how the result looks and feels.
 - **Dispute**: reviewers, or a reviewer and the author, disagree, and evidence does not decide it.
 
-**The bar**: you can write the question so that a person who knows the product can answer it, and a different answer would change the PR or whether to merge it. Touching a sensitive area does not pass by itself: a bug fix in auth code whose right behavior is evident is work for an AI review. So are bugs, missing tests, style, and size or complexity. Having no human call is a normal result; say so rather than filling the list.
+**The bar** for an open question: you can write the question so that a person who knows the product can answer it, and a different answer would change the PR or whether to merge it. Bugs, technical correctness such as concurrency, missing tests, style, and size or complexity do not pass: they are work for an AI review and for checks that run the code. Having no human call is a normal result; say so rather than filling the list.

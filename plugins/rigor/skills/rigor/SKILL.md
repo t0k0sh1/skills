@@ -71,8 +71,18 @@ Add no case that neither the requirement nor real use reaches (Smallest Change).
 - List what else the number could be measuring (errors, skipped or cached work, code that never ran, noise, a piece too small to matter) and rule out each with evidence.
 - Report the run count, the spread, and the limiter with the number.
 
-**One Change per PR.** Trigger: splitting work into PRs or commits.
+**One Change per PR.** Trigger: planning a change before building it, or splitting work into PRs or commits.
 Split by verifiable change, not by issue. Stack a PR on the PR it builds on; branch the rest from trunk. Order the changes so the sequence proves itself: the failing test before the fix, the removal before the reshape, the baseline before the treatment. Each change must pass its checks on its own.
+
+Then split by who has to review, so that the user reads only what needs them. Size and programming language do not decide this.
+- **User review:** the part involves any of these:
+  - Business judgment: whether the specification fits the business, is consistent with other business processes, or complies with laws and regulations.
+  - Critical handling: authentication or authorization, payments or anything else that moves or calculates money, personal data, and operations that cannot be undone, such as deleting data.
+- **Agent review:** everything else that running code can prove correct: renames, moves, extractions, dead code removal, caller migrations, tests that pin current behavior, and technical correctness such as concurrency. Name the check that proves each part (a test, a type check, a stress run).
+
+When you cannot tell which one a part is, it is user review. Move preparation and follow-up work out of the user-review parts, unless it is only a few lines, makes no sense alone, or is needed to judge the decision. When the two kinds cannot be separated, make it one user-review PR and name the places to look at.
+
+Plan the parts, their order, and their reviewers before editing; one part is a valid plan. Keep preparation and behavior changes out of the same lines so the parts can be separated afterwards. In the report, give for each PR, even a single one, what it contains, which PR it builds on, and its reviewer, with the questions the user has to judge or the check that proves it. With several PRs, propose them as a split.
 
 **No Comments.** Trigger: writing or changing code.
 Do not write comments. The only exceptions are the kinds on the keep list in `../no-comments/SKILL.md` (license headers, behavior forced by an external dependency, tool directives, public API doc comments, links to an issue or spec). Read that list before writing any comment. Never suppress a lint rule that protects correctness or safety; fix the code.
@@ -92,6 +102,14 @@ If our own code seems to need an explanation, change the code instead: rename, e
 
 - Give each claim its evidence (the output you ran, or the file:line or source you read) or a label: measured, inferred, or guess.
 - Never hand the user a check you could run. Run it and report the result.
+- After a bug fix or feature that changed code, end with the cleanup command to run after `/rigor:no-comments`, since the user has not read the code and cannot choose it. Recommend `/simplify`, unless the code you wrote or changed shows one of these signs; then recommend `/refactor:refactor`, say that it needs the `refactor` plugin, and give the sign with each `file:line`:
+  - the same condition is branched on in several places
+  - the same state is held in two or more places
+  - one change had to be made in many modules
+  - a layer only passes values through
+
+  Look for each sign in the diff. "The structure is fine" without having looked is not a reason for `/simplify`. Recommend the command; do not run it.
+- When a cleanup runs after the report, keep its edits for different planned PRs out of the same lines, and give the PR plan again if it no longer matches the code.
 
 ## Trade-offs
 
