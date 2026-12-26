@@ -1,7 +1,7 @@
 ---
 name: shepherd
-description: Review the change with /code-review (plus /security-review when it touches security, and codex-review when that plugin is installed), commit, push, open a GitHub pull request (or one per part of a split agreed in the conversation), then watch it on a self-paced /loop. Every review finding, from people or any bot such as CodeRabbit, is fixed, sent to an issue, or answered, and then resolved. Rebases on conflicts. Stops when every finding is closed, CI has finished green, and the PR is mergeable. Never merges. Use for /shepherd:shepherd.
-argument-hint: "[pr-number...]"
+description: Review the change with /code-review (plus /security-review when it touches security, and codex-review when that plugin is installed), commit, push, open a GitHub pull request (or one per part of a split agreed in the conversation), then watch it on a self-paced /loop. Every review finding, from people or any bot such as CodeRabbit, is fixed, sent to an issue, or answered, and then resolved. Rebases on conflicts. Stops when every finding is closed, CI has finished green, and the PR is mergeable. Never merges. `off` stops the watch. Use for /shepherd:shepherd.
+argument-hint: "[pr-number... | off]"
 disable-model-invocation: true
 ---
 
@@ -35,6 +35,15 @@ Apply this to every finding, from `/code-review`, `/security-review`, Codex, or 
 - **Unclear:** you cannot tell whether it is right, or it involves security, data loss, auth, or billing and the fix is not obvious. Ask the user.
 
 With several PRs, "this PR" is the one among them whose change the finding is about, wherever it was reported. Fix it on that PR's branch, then restack the PRs above it as described in `watch.md`.
+
+## Off
+
+When the argument is `off`, do only this section: no review, commit, push, reply, or thread resolution.
+
+1. Call `ScheduleWakeup` with `stop: true`. This ends the watch of every PR in this session. If no shepherd watch is running in this session, do not call it, so that an unrelated `/loop` keeps running; tell the user that there is none, and that a watch in another session has to be stopped there.
+2. Tell the user which PRs are no longer watched, and what is left on each as of the last pass: open findings, unanswered questions, failing or pending checks, and commits not pushed. Say that `/shepherd:shepherd <number>...` reviews and watches them again.
+
+After this, do not act on those PRs as `watch.md` describes, even when the user answers an earlier question, unless they ask for it.
 
 ## Start
 

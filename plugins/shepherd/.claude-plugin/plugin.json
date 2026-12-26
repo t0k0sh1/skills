@@ -1,7 +1,7 @@
 {
   "name": "shepherd",
-  "description": "/shepherd:shepherd reviews the change with /code-review (plus /security-review when it touches security, and codex-review when that plugin is installed), commits, pushes, and opens a GitHub pull request, then watches it on a self-paced /loop. Every finding from people or any bot, CodeRabbit included, is fixed, sent to an issue, or answered, and then resolved; the session stays free between passes so the user can answer at any time. Rebases on conflicts. Stops when every finding is closed, CI has finished green, and the PR is mergeable. Never merges.",
-  "version": "0.4.3",
+  "description": "/shepherd:shepherd reviews the change with /code-review (plus /security-review when it touches security, and codex-review when that plugin is installed), commits, pushes, and opens a GitHub pull request, then watches it on a self-paced /loop. Every finding from people or any bot, CodeRabbit included, is fixed, sent to an issue, or answered, and then resolved; the session stays free between passes so the user can answer at any time. Rebases on conflicts. Stops when every finding is closed, CI has finished green, and the PR is mergeable, or on /shepherd:shepherd off. Never merges.",
+  "version": "0.5.0",
   "author": {
     "name": "t0k0sh1",
     "email": "takashi.yamashina@gmail.com"
