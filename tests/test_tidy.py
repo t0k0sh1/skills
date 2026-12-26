@@ -1,0 +1,249 @@
+"""Run tidy.py against real git repositories, with a stand-in for `gh`."""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TIDY = ROOT / "plugins/i-merge-it/skills/i-merge-it/scripts/tidy.py"
+ME = "me"
+
+FAKE_GH = f"""#!{sys.executable}
+import json, os, sys
+
+args = sys.argv[1:]
+with open(os.environ["FAKE_GH_STATE"]) as file:
+    state = json.load(file)
+if state["down"]:
+    sys.exit("gh: not logged in")
+
+
+def option(name):
+    return args[args.index(name) + 1] if name in args else None
+
+
+if args[:2] == ["repo", "view"]:
+    print(json.dumps({{"nameWithOwner": "me/repo", "owner": {{"login": "me"}}, "parent": None,
+                      "defaultBranchRef": {{"name": "main"}}}}))
+elif args[:2] == ["pr", "list"]:
+    head, base = option("--head"), option("--base")
+    print(json.dumps([pr for pr in state["prs"]
+                      if head in (None, pr["headRefName"]) and base in (None, pr["baseRefName"])]))
+elif args[0] == "api" and "user" in args:
+    print("me")
+elif args[0] == "api" and any("protected=true" in arg for arg in args):
+    print("\\n".join(state["protected"]))
+else:
+    sys.exit(f"unexpected gh call: {{args}}")
+"""
+
+
+class TidyTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name).resolve()
+        self.prs, self.protected, self.gh_down = [], [], False
+
+        gh = self.tmp / "bin/gh"
+        gh.parent.mkdir()
+        gh.write_text(FAKE_GH)
+        gh.chmod(0o755)
+        self.env = {key: value for key, value in os.environ.items()
+                    if not key.startswith("GIT_")}
+        self.env |= {
+            "PATH": f"{gh.parent}{os.pathsep}{os.environ['PATH']}",
+            "FAKE_GH_STATE": str(self.tmp / "gh.json"),
+            "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.com",
+            "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.com",
+        }
+
+        self.origin = self.tmp / "origin.git"
+        self.work = self.tmp / "work"
+        self.server = self.tmp / "server"
+        self.git(self.tmp, "init", "--quiet", "--bare", "-b", "main", str(self.origin))
+        # tidy.py needs a host in the URL; git ignores the host of a file URL.
+        url = f"file://github.com{self.origin}"
+        self.git(self.tmp, "clone", "--quiet", url, str(self.work))
+        self.git(self.work, "switch", "--quiet", "-C", "main")
+        self.commit(self.work, "initial")
+        self.git(self.work, "push", "--quiet", "-u", "origin", "main")
+        self.git(self.tmp, "clone", "--quiet", url, str(self.server))
+
+    def git(self, cwd, *args):
+        done = subprocess.run(("git", *args), cwd=cwd, env=self.env,
+                              capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, 0, f"git {args}: {done.stderr}")
+        return done.stdout.strip()
+
+    def commit(self, repo, name):
+        (repo / name).write_text(name)
+        self.git(repo, "add", name)
+        self.git(repo, "commit", "--quiet", "-m", name)
+
+    def push_branch(self, name, start="main"):
+        """Create a branch with two commits, push it, and stay on it."""
+        self.git(self.work, "switch", "--quiet", "-c", name, start)
+        for part in ("a", "b"):
+            self.commit(self.work, f"{name.replace('/', '-')}-{part}")
+        self.git(self.work, "push", "--quiet", "-u", "origin", name)
+
+    def add_pr(self, branch, state, base="main", merge_commit=None, by=ME):
+        self.prs.append({
+            "number": len(self.prs) + 1, "url": f"https://github.com/me/repo/pull/{branch}",
+            "state": state, "headRefName": branch, "baseRefName": base,
+            "headRefOid": self.git(self.work, "rev-parse", branch),
+            "headRepositoryOwner": {"login": ME},
+            "mergeCommit": {"oid": merge_commit} if merge_commit else None,
+            "author": {"login": by}, "mergedBy": {"login": by} if state == "MERGED" else None,
+        })
+
+    def merge(self, branch, method, base="main", by=ME):
+        """Merge the branch on the server the way GitHub's three buttons do."""
+        self.git(self.server, "fetch", "--quiet", "origin")
+        self.git(self.server, "switch", "--quiet", "-C", "target", f"origin/{base}")
+        head = f"origin/{branch}"
+        if method == "merge":
+            self.git(self.server, "merge", "--quiet", "--no-ff", "-m", f"Merge {branch}", head)
+        elif method == "squash":
+            self.git(self.server, "merge", "--quiet", "--squash", head)
+            self.git(self.server, "commit", "--quiet", "-m", f"Squash {branch}")
+        else:
+            self.commit(self.server, f"before-{branch}")
+            self.git(self.server, "cherry-pick", f"origin/{base}..{head}")
+        self.git(self.server, "push", "--quiet", "origin", f"target:{base}")
+        self.add_pr(branch, "MERGED", base, self.git(self.server, "rev-parse", "HEAD"), by)
+
+    def tidy(self, *args):
+        Path(self.env["FAKE_GH_STATE"]).write_text(json.dumps(
+            {"prs": self.prs, "protected": self.protected, "down": self.gh_down}))
+        done = subprocess.run((sys.executable, str(TIDY), *args), cwd=self.work, env=self.env,
+                              capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return json.loads(done.stdout)
+
+    def branches(self, repo):
+        return set(self.git(repo, "for-each-ref", "--format=%(refname:short)",
+                            "refs/heads/").splitlines())
+
+    def assert_branches(self, local, remote):
+        self.assertEqual(self.branches(self.work), {"main", *local}, "local branches")
+        self.assertEqual(self.branches(self.origin), {"main", *remote}, "branches on origin")
+
+    def assert_kept(self, result, branch, where, reason):
+        rows = [row for row in result["kept"]
+                if (row["branch"], row["where"]) == (branch, where)]
+        self.assertEqual(len(rows), 1, result)
+        self.assertIn(reason, rows[0]["reason"])
+
+    def test_deletes_a_merged_branch_however_it_was_merged(self):
+        for method in ("merge", "squash", "rebase"):
+            with self.subTest(method):
+                self.push_branch(method)
+                self.merge(method, method)
+                result = self.tidy()
+                self.assertEqual(result["problems"], [])
+                self.assert_branches(local=[], remote=[])
+                self.assertEqual(result["now_on"], "main")
+                self.assertEqual(self.git(self.work, "rev-parse", "main"),
+                                 self.git(self.origin, "rev-parse", "main"))
+
+    def test_keeps_a_branch_without_a_pr(self):
+        self.push_branch("wip")
+        result = self.tidy()
+        self.assert_branches(local=["wip"], remote=["wip"])
+        self.assert_kept(result, "wip", "local", "2 commit(s) not known to be merged")
+        self.assert_kept(result, "wip", "remote", "no merged PR")
+
+    def test_keeps_a_branch_whose_pr_was_closed_unmerged(self):
+        self.push_branch("rejected")
+        self.add_pr("rejected", "CLOSED")
+        self.tidy()
+        self.assert_branches(local=["rejected"], remote=["rejected"])
+
+    def test_keeps_a_branch_with_an_open_pr(self):
+        self.push_branch("open")
+        self.add_pr("open", "OPEN")
+        result = self.tidy()
+        self.assert_branches(local=["open"], remote=["open"])
+        self.assert_kept(result, "open", "local", "has an open PR")
+        self.assert_kept(result, "open", "remote", "has an open PR")
+
+    def test_keeps_only_the_side_with_commits_made_after_the_merge(self):
+        self.push_branch("later")
+        self.merge("later", "squash")
+        self.commit(self.work, "unpushed")
+        result = self.tidy()
+        self.assert_branches(local=["later"], remote=[])
+        self.assert_kept(result, "later", "local", "not known to be merged")
+
+    def test_keeps_commits_pushed_after_the_merge(self):
+        self.push_branch("later")
+        self.merge("later", "squash")
+        self.commit(self.work, "pushed")
+        self.git(self.work, "push", "--quiet")
+        result = self.tidy()
+        self.assert_branches(local=["later"], remote=["later"])
+        self.assert_kept(result, "later", "remote", "commits that are not in its merged PR")
+
+    def test_keeps_a_stacked_branch_whose_base_never_reached_main(self):
+        self.push_branch("parent")
+        self.push_branch("child", "parent")
+        self.merge("child", "squash", base="parent")
+        self.git(self.server, "push", "--quiet", "origin", ":parent")
+        result = self.tidy()
+        self.assertIn("child", self.branches(self.work))
+        self.assertIn("child", self.branches(self.origin))
+        self.assert_kept(result, "child", "remote", "never reached the default branch")
+
+    def test_keeps_someone_elses_branch_on_origin(self):
+        self.push_branch("theirs")
+        self.merge("theirs", "squash", by="someone")
+        result = self.tidy()
+        self.assert_branches(local=[], remote=["theirs"])
+        self.assert_kept(result, "theirs", "remote", "someone else's merged PR")
+
+    def test_keeps_merged_branches_that_are_meant_to_stay(self):
+        self.protected = ["guarded"]
+        for name, reason in (("release/1.0", "long-lived branch"), ("guarded", "protected")):
+            with self.subTest(name):
+                self.push_branch(name)
+                self.merge(name, "squash")
+                result = self.tidy()
+                self.assertIn(name, self.branches(self.work))
+                self.assertIn(name, self.branches(self.origin))
+                self.assert_kept(result, name, "remote", reason)
+
+    def test_keeps_a_new_branch_without_commits(self):
+        self.git(self.work, "switch", "--quiet", "-c", "fresh")
+        result = self.tidy()
+        self.assert_branches(local=["fresh"], remote=[])
+        self.assert_kept(result, "fresh", "local", "no commits of its own yet")
+
+    def test_deletes_nothing_unproven_when_github_cannot_be_read(self):
+        self.push_branch("squashed")
+        self.merge("squashed", "squash")
+        self.gh_down = True
+        result = self.tidy()
+        self.assert_branches(local=["squashed"], remote=["squashed"])
+        self.assertIn("GitHub could not be read", result["problems"][0])
+
+    def test_local_leaves_origin_and_the_checkout_alone(self):
+        for name in ("done", "current"):
+            self.push_branch(name, "main")
+            self.merge(name, "squash")
+        main = self.git(self.work, "rev-parse", "main")
+        result = self.tidy("--local")
+        self.assert_branches(local=["current"], remote=["done", "current"])
+        self.assertEqual(result["now_on"], "current")
+        self.assertEqual(self.git(self.work, "rev-parse", "main"), main)
+        self.assert_kept(result, "current", "local", "checked out in a worktree")
+
+
+if __name__ == "__main__":
+    unittest.main()
