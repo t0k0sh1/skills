@@ -1,6 +1,6 @@
 # Shepherd: one watch pass
 
-Run this once per wake-up of the `/loop` started by `SKILL.md`. Read the Rules and Triage sections of `SKILL.md` next to this file first; they apply here. Never wait inside a pass with `sleep`, `gh run watch`, `gh pr checks --watch`, or a monitor: the session stays free between passes so the user can answer or ask for changes at any time.
+Run this once per wake-up of the `/loop` started by `SKILL.md`. Read the Rules, Issue links, and Triage sections of `SKILL.md` next to this file first; they apply here. Never wait inside a pass with `sleep`, `gh run watch`, `gh pr checks --watch`, or a monitor: the session stays free between passes so the user can answer or ask for changes at any time.
 
 ## Several PRs
 
@@ -9,6 +9,9 @@ The loop prompt lists one or more PRs. Steps 1 and 3 to 7 apply to each of them,
 - **Switching branches:** work on a PR with its own branch checked out. Before the first switch in a pass, run `git status --porcelain`; if it is not empty, the changes are the user's, so change no branch, and ask. At the end of the pass, switch back to the branch that was checked out at the start.
 - **Restack:** whenever a parent's branch gets new commits or is rebased, update each PR stacked on it in the same pass, from the bottom up: note the parent's old head SHA before changing it, run `git rebase --onto <parent branch> <parent's old head SHA> <child branch>`, run the project's checks for the touched paths, then push with the lease as in step 5.
 - **Parent merged:** if the child's base is still the parent's branch, run `gh pr edit <child> --repo <owner>/<repo> --base <parent's base>`. Then `git rebase --onto origin/<parent's base> <merged parent's pr.headRefOid> <child branch>` and push with the lease.
+- **Closing PR** (the one whose body says `Closes #<issue>`, see **Issue links** in `SKILL.md`): GitHub ignores the keyword while the base is not the default branch. After the base becomes the default branch, check that `gh pr view <number> --repo <owner>/<repo> --json closingIssuesReferences` lists the issue; if it does not, tell the user that the issue has to be closed by hand after the merge.
+- **Closing PR merged before the others:** if another listed PR for the same issue is still open, change `Part of #<issue>` to `Closes #<issue>` in the body of the one that merges last, reopen the issue with `gh issue reopen`, and tell the user.
+- **Closing PR closed without merging:** ask the user whether the issue is still to be resolved, and by which PR.
 - **Parent closed without merging:** ask the user what to do with the PRs stacked on it.
 
 ## Pass

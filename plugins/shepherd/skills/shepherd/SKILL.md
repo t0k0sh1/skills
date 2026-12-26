@@ -17,6 +17,14 @@ disable-model-invocation: true
 - When a PR's body says who has to review it, keep that true. If a fix or commit you add, before or after the PR exists, newly changes a business rule, authentication or authorization, money, personal data, or an operation that cannot be undone, the PR needs user review: put the question it raises in the body and tell the user.
 - Never run `git reset`. Force-push only with `--force-with-lease` pinned to the PR head SHA you read before rebasing.
 
+## Issue links
+
+These apply to every PR this skill creates for an issue.
+
+- When the PRs together resolve the whole issue, exactly one body says `Closes #<issue>`: the PR to be merged last. That is the only PR when there is one; in a split, the last in the agreed order, which is never a PR that another part for the same issue is stacked on. The other bodies say `Part of #<issue>`. Several issues each get their own closing PR, with the keyword repeated: `Closes #1, closes #2`.
+- In a split, the closing PR's body also lists the PRs to merge before it, because GitHub closes the issue as soon as that PR merges.
+- When part of the issue stays undone, every body says `Part of #<issue>`, and the report to the user names what is left. Read the issue to decide this. Work that the issue's other PRs have merged counts as done; when another of its PRs is still open, ask the user which one merges last.
+
 ## Triage
 
 Apply this to every finding, from `/code-review`, `/security-review`, Codex, or the PR. Check each claim against the code before acting on it.
@@ -41,10 +49,10 @@ Pick the case first:
 3. Also run the `security-review` skill when the change touches any of: authentication, authorization, or permissions; secrets, tokens, or cryptography; parsing external input; building SQL, shell commands, or file paths; a new network entry point such as an API route or webhook; adding or upgrading a dependency.
 4. If Codex is running, wait for it to finish, because it reads the working tree. Triage every finding from steps 2 and 3. Fix the ones about this PR. If any need the user, ask them all in one numbered message and wait for the answer before going on; then apply it, opening issues as described in `watch.md`.
 5. If the current branch is the default branch, create a branch named after the change. Commit, and run the project's checks for the touched paths when the repository documents them.
-6. Push with `git push -u origin HEAD`. If there is no PR for the branch, create one with `gh pr create --base <base> --title <title> --body-file <file>`, following the repository's PR template when it has one. When the conversation says who has to review the PR, the body says so too, checked against the final diff because the fixes in step 4 may have changed it (see **Rules** for what needs user review): for user review, the questions the user has to judge, each with its `file:line`; for agent review, the check that proves the change and its result.
+6. Push with `git push -u origin HEAD`. If there is no PR for the branch, create one with `gh pr create --base <base> --title <title> --body-file <file>`, following the repository's PR template when it has one and linking its issue as in **Issue links**. When the conversation says who has to review the PR, the body says so too, checked against the final diff because the fixes in step 4 may have changed it (see **Rules** for what needs user review): for user review, the questions the user has to judge, each with its `file:line`; for agent review, the check that proves the change and its result.
 7. Start one watch for all the PRs: run the `loop` skill with no interval and this prompt, filled in, with parents listed before the PRs stacked on them:
    `Watch PRs of <owner>/<repo>: #<number> (branch <branch>, base <base>), ...: read <absolute path of watch.md> and run one pass. Started <UTC timestamp>.`
-8. Tell the user the URL of each PR, which ones need their review, which PR is stacked on which, and that the watch has started.
+8. Tell the user the URL of each PR, which ones need their review, which PR is stacked on which, which PR closes each issue and so has to be merged last, and that the watch has started.
 
 ## Split
 
@@ -53,5 +61,5 @@ If the current branch already has an open PR, ask the user which part that PR ke
 1. Create a local branch `<change>-whole` from HEAD, commit the uncommitted changes that belong to this change on it, and rebase it onto `origin/<base>`. Never push it. If uncommitted changes remain, ask the user what to do with them.
 2. For each part, in the agreed order, create its branch: from `origin/<base>` when it stands alone, from the parent part's branch when it builds on one. Bring over its files with `git restore --source=<change>-whole --staged --worktree -- <paths>`; when a file is shared between parts, take only this part's hunks. Commit, and run the project's checks for the touched paths when the repository documents them. If a part fails on its own, or the split no longer fits the change after the review fixes, ask the user.
 3. Check that nothing was lost: on a detached HEAD at `origin/<base>`, merge every part's branch, and confirm that `git diff <change>-whole` is empty. Do not push until it is.
-4. Push each branch and create its PR as in step 6 of **Start**, parents first. A stacked PR's `--base` is its parent's branch, and its body links the parent PR.
+4. Push each branch and create its PR as in step 6 of **Start**, parents first. A stacked PR's `--base` is its parent's branch, and its body links the parent PR. Once all of them exist, check every body against **Issue links**: each issue that the split resolves has exactly one closing PR.
 5. Switch to the first part's branch and delete `<change>-whole` with `git branch -D`.
