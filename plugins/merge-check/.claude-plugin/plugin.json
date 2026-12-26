@@ -1,7 +1,7 @@
 {
   "name": "merge-check",
   "description": "/merge-check:merge-check takes a GitHub pull request URL and judges whether it can be merged: every review finding except nits is resolved, CI is all green, and there is no draft state, conflict, requested change, or branch rule in the way. It answers mergeable, not mergeable, or undecided, with each blocker and its link. Apart from the verdict, it says whether an AI review is enough or which parts of the change a human has to look at, as concrete questions; changes to auth, money, personal data, or irreversible operations always need one. Read-only: it never comments, resolves, approves, or merges.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "author": {
     "name": "t0k0sh1",
     "email": "takashi.yamashina@gmail.com"

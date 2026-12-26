@@ -83,6 +83,7 @@ def graphql(host, query, **variables):
         ["gh", "api", "graphql", "--hostname", host, "--input", "-"],
         input=json.dumps({"query": query, "variables": variables}),
         capture_output=True,
+        check=False,
         text=True,
     )
     try:
@@ -132,6 +133,7 @@ def diff_file(target):
             f"repos/{owner}/{name}/pulls/{number}",
         ],
         capture_output=True,
+        check=False,
         text=True,
         errors="replace",
     )

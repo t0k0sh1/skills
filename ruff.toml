@@ -1,0 +1,6 @@
+line-length = 100
+# The scripts run on the user's python3, which is 3.9 on a stock macOS.
+target-version = "py39"
+
+[lint]
+select = ["E", "W", "F", "I", "B", "BLE", "C4", "EXE", "FURB", "ISC", "PLE", "PLW", "RUF", "SIM", "UP"]

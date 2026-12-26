@@ -39,7 +39,7 @@ class CommandError(Exception):
 
 
 def execute(*args):
-    return subprocess.run(args, capture_output=True, text=True)
+    return subprocess.run(args, capture_output=True, text=True, check=False)
 
 
 def run(*args):
@@ -62,9 +62,10 @@ def heads(prefix):
 def contains(descendant, tip):
     if descendant == tip:
         return True
-    if not succeeds("git", "cat-file", "-e", f"{descendant}^{{commit}}"):
-        if not succeeds("git", "fetch", "--quiet", "--no-write-fetch-head", "origin", descendant):
-            return False
+    if not succeeds("git", "cat-file", "-e", f"{descendant}^{{commit}}") and not succeeds(
+        "git", "fetch", "--quiet", "--no-write-fetch-head", "origin", descendant
+    ):
+        return False
     return succeeds("git", "merge-base", "--is-ancestor", tip, descendant)
 
 

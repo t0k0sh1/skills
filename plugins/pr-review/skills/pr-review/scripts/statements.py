@@ -53,12 +53,12 @@ TESTS = re.compile(
 STRING = re.compile(
     r'"""(.+?)"""|"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`|'
     r"(?<!\w)'((?:[^'\\\n]|\\.)*)'",
-    re.S,
+    re.DOTALL,
 )
 BLOCK = re.compile(
     r"^\s*(?:[-*+]\s|\d+[.)]\s|#{1,6}\s|\||>|</?(?:p|li|ul|ol|h\d|td|th|tr|table|"
     r"thead|tbody|div|section|pre|dl|dt|dd|br)\b)",
-    re.I,
+    re.IGNORECASE,
 )
 SENTENCE_END = re.compile(
     r"(?<!\be\.g)(?<!\bi\.e)(?<!\bvs)(?<!\betc)[.!?][\"')\]*`]*\s+(?=\S)|;\s+"
@@ -67,7 +67,7 @@ GUARANTEE = re.compile(
     r"\b(?:always|never|only|must|cannot|can't|every|all|any|none|no|not|nothing|exact(?:ly)?|"
     r"keeps?|kept|remains?|stays?|survives?|preserve[sd]?|unchanged|unaffected|guarantee[sd]?|"
     r"until|unless|once|after|before|whenever|if|when)\b",
-    re.I,
+    re.IGNORECASE,
 )
 MIN_STRING_WORDS = 6
 VERDICTS = ("holds", "fails", "cannot_tell", "not_behavior")
@@ -75,7 +75,7 @@ CODE_REF = re.compile(r"^(.+?):(\d+)(?:-(\d+))?$")
 
 
 def git(tree, *args, missing_ok=False):
-    result = subprocess.run(["git", "-C", tree, *args], capture_output=True)
+    result = subprocess.run(["git", "-C", tree, *args], capture_output=True, check=False)
     if result.returncode != 0:
         if missing_ok:
             return ""
@@ -110,7 +110,7 @@ def document_sentences(text, markup):
             r"<(script|style)\b.*?</\1>|<!--.*?-->",
             lambda m: "\n" * m.group().count("\n"),
             text,
-            flags=re.S | re.I,
+            flags=re.DOTALL | re.IGNORECASE,
         )
     block, fenced = [], False
     for number, line in enumerate(text.splitlines(), 1):
@@ -122,7 +122,7 @@ def document_sentences(text, markup):
             block = []
         if fence or fenced or not line.strip():
             continue
-        block += with_lines(line + "\n", number)[:-1] + [("\n", number)]
+        block += [*with_lines(line + "\n", number)[:-1], ("\n", number)]
     yield from split_sentences(block)
 
 
@@ -142,7 +142,8 @@ def sentences(path, text):
     suffix = Path(path).suffix.lower()
     if suffix in DOCUMENTS:
         markup = suffix in {".html", ".htm"}
-        for line, words in document_sentences(text, markup):
+        for line, sentence in document_sentences(text, markup):
+            words = sentence
             if markup:
                 words = " ".join(html.unescape(re.sub(r"</?\w[^>]*>", "", words)).split())
             if len(words.split()) > 2:

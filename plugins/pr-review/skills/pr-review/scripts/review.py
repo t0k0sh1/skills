@@ -119,6 +119,7 @@ def graphql(host, query, **variables):
         ["gh", "api", "graphql", "--hostname", host, "--input", "-"],
         input=json.dumps({"query": query, "variables": variables}),
         capture_output=True,
+        check=False,
         text=True,
     )
     try:
@@ -405,7 +406,7 @@ def cmd_post(target, args):
             for f in findings
         ]
         submitted = graphql(host, SUBMIT_REVIEW, review=review)
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 - whatever failed, the draft must go
         try:
             graphql(host, DELETE_REVIEW, review=review)
         except GitHubError as cleanup:

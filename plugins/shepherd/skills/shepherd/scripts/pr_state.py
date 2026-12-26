@@ -42,7 +42,7 @@ query($owner: String!, $name: String!, $pr: Int!, $after: String) {
 
 
 def gh(*args):
-    result = subprocess.run(["gh", *args], capture_output=True, text=True)
+    result = subprocess.run(["gh", *args], capture_output=True, text=True, check=False)
     if result.returncode != 0:
         sys.exit(f"gh {' '.join(args)} failed: {result.stderr.strip()}")
     return result.stdout

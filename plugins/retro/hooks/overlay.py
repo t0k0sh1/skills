@@ -68,7 +68,8 @@ def overlay_status(plugin, skill, meta, found):
         return "stale: not stamped"
     if all(sha != meta["sha256"] for _, sha in current):
         versions = ", ".join(sorted({version for version, _ in current}))
-        return f"stale: skill changed since {meta.get('based_on') or 'an unknown version'} (installed {versions})"
+        based_on = meta.get("based_on") or "an unknown version"
+        return f"stale: skill changed since {based_on} (installed {versions})"
     return None
 
 
@@ -84,7 +85,10 @@ def inject():
     meta, body = split_frontmatter(path.read_text())
     status = overlay_status(plugin, skill, meta, installs())
     lines = [
-        f"RETRO OVERLAY for {name} ({path}). It amends the skill above; where they conflict, follow the overlay.",
+        (
+            f"RETRO OVERLAY for {name} ({path}). It amends the skill above; "
+            "where they conflict, follow the overlay."
+        ),
     ]
     if status:
         lines.append(
@@ -119,7 +123,8 @@ def check(quiet):
         return
     if quiet:
         print(
-            "RETRO: some skill overlays need review. Tell the user once, briefly, to run /retro:retro overlays."
+            "RETRO: some skill overlays need review. "
+            "Tell the user once, briefly, to run /retro:retro overlays."
         )
     print("\n".join(rows))
 
