@@ -4,7 +4,8 @@
 Usage: tidy.py [--local]
 
 With --local it only fetches and deletes local branches: it neither switches or
-updates a branch nor changes anything on `origin`.
+updates a branch nor changes anything on `origin`. Without it, it refuses to run
+in a linked worktree and changes nothing.
 
 Acts on the repository of the current directory and its `origin` remote without
 asking, and prints what it did as JSON. A branch is deleted only when its work
@@ -305,6 +306,12 @@ def announce(where, row):
     print(f"deleting {where} branch {row['branch']} at {row['sha']}", file=sys.stderr, flush=True)
 
 
+def in_linked_worktree():
+    dirs = run("git", "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir")
+    git_dir, common_dir = dirs.splitlines()
+    return git_dir != common_dir
+
+
 def switch_and_update(default, main_ref, result):
     branch = run("git", "branch", "--show-current")
     if not branch:
@@ -436,6 +443,8 @@ def main():
     local_only = parser.parse_args().local
     try:
         run("git", "rev-parse", "--show-toplevel")
+        if not local_only and in_linked_worktree():
+            raise CommandError("this is a linked worktree; run it in the main checkout instead")
         run("git", "fetch", "--quiet", "--prune", "origin")
     except CommandError as error:
         sys.exit(f"nothing was changed: {error}")

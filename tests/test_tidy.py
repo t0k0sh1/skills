@@ -128,13 +128,13 @@ class TidyTest(unittest.TestCase):
         self.git(self.server, "push", "--quiet", "origin", f"target:{base}")
         self.add_pr(branch, "MERGED", base, self.git(self.server, "rev-parse", "HEAD"), by)
 
-    def tidy(self, *args):
+    def tidy(self, *args, cwd=None):
         Path(self.env["FAKE_GH_STATE"]).write_text(
             json.dumps({"prs": self.prs, "protected": self.protected, "down": self.gh_down})
         )
         done = subprocess.run(
             (sys.executable, str(TIDY), *args),
-            cwd=self.work,
+            cwd=cwd or self.work,
             env=self.env,
             capture_output=True,
             text=True,
@@ -261,6 +261,38 @@ class TidyTest(unittest.TestCase):
         self.assertEqual(result["now_on"], "current")
         self.assertEqual(self.git(self.work, "rev-parse", "main"), main)
         self.assert_kept(result, "current", "local", "checked out in a worktree")
+
+    def test_refuses_to_run_in_a_linked_worktree(self):
+        self.push_branch("done")
+        self.merge("done", "squash")
+        self.git(self.work, "switch", "--quiet", "main")
+        linked = self.tmp / "linked"
+        self.git(self.work, "worktree", "add", "--quiet", "-b", "other", str(linked))
+        (linked / "sub").mkdir()
+        refs = self.git(self.work, "for-each-ref")
+        for cwd in (linked, linked / "sub"):
+            with self.subTest(cwd.name):
+                done = subprocess.run(
+                    (sys.executable, str(TIDY)),
+                    cwd=cwd,
+                    env=self.env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(done.returncode, 1)
+                self.assertIn("nothing was changed: this is a linked worktree", done.stderr)
+        self.assertEqual(self.git(self.work, "for-each-ref"), refs)
+        self.assert_branches(local=["done", "other"], remote=["done"])
+
+    def test_local_runs_in_a_linked_worktree(self):
+        self.push_branch("done")
+        self.merge("done", "squash")
+        self.git(self.work, "switch", "--quiet", "main")
+        linked = self.tmp / "linked"
+        self.git(self.work, "worktree", "add", "--quiet", "-b", "other", str(linked))
+        self.tidy("--local", cwd=linked)
+        self.assert_branches(local=["other"], remote=["done"])
 
 
 if __name__ == "__main__":
