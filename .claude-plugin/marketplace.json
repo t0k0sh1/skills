@@ -26,7 +26,7 @@
       "name": "rigor",
       "source": "./plugins/rigor",
       "description": "Two skills for work that needs rigor. /rigor:rigor matches the task to a playbook (investigation, bug fix, feature, grill me), interviews the user first when the request leaves intent open, copies the steps into the todo list, and applies a short set of engineering principles such as proving it works, fixing root causes, and writing no comments. /rigor:no-comments removes comments from changed code and reshapes code that needed one.",
-      "version": "0.8.1",
+      "version": "0.9.0",
       "category": "productivity",
       "keywords": [
         "skills",
@@ -54,7 +54,7 @@
       "name": "shepherd",
       "source": "./plugins/shepherd",
       "description": "/shepherd:shepherd reviews the change with /code-review (and /security-review when it touches security), commits, pushes, and opens a GitHub pull request, then watches it on a self-paced /loop. Every finding from people or any bot, CodeRabbit included, is fixed, sent to an issue, or answered, and then resolved; the session stays free between passes so the user can answer at any time. Rebases on conflicts. Stops when every finding is closed, CI has finished green, and the PR is mergeable. Never merges.",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "category": "productivity",
       "keywords": [
         "skills",
@@ -107,8 +107,8 @@
     {
       "name": "merge-check",
       "source": "./plugins/merge-check",
-      "description": "/merge-check:merge-check takes a GitHub pull request URL and judges whether it can be merged: every review finding except nits is resolved, CI is all green, and there is no draft state, conflict, requested change, or branch rule in the way. It answers mergeable, not mergeable, or undecided, with each blocker and its link. Apart from the verdict, it says whether an AI review is enough or which parts of the change a human has to decide, as concrete questions. Read-only: it never comments, resolves, approves, or merges.",
-      "version": "0.1.0",
+      "description": "/merge-check:merge-check takes a GitHub pull request URL and judges whether it can be merged: every review finding except nits is resolved, CI is all green, and there is no draft state, conflict, requested change, or branch rule in the way. It answers mergeable, not mergeable, or undecided, with each blocker and its link. Apart from the verdict, it says whether an AI review is enough or which parts of the change a human has to look at, as concrete questions; changes to auth, money, personal data, or irreversible operations always need one. Read-only: it never comments, resolves, approves, or merges.",
+      "version": "0.2.0",
       "category": "productivity",
       "keywords": [
         "skills",
