@@ -11,10 +11,6 @@ Find resources that are acquired and not released on every path, and memory that
 5. Check references that keep large objects alive: closures captured by long-lived callbacks, back references, and listeners never removed from a longer-lived emitter.
 6. For goroutines, threads, tasks, and child processes, check that each one ends: who waits for it, cancels it, or closes the channel it blocks on.
 
-## Common faults
-
-A handle closed only on the success path, a connection not returned to the pool after an exception, a lock not released on error, an unbounded cache, a listener added per request, a goroutine or task blocked forever on a channel or future, and a child process that is never reaped.
-
 ## Not a finding
 
 A resource whose lifetime is the whole process and that the process does not acquire again, or one the runtime is documented to release for you.

@@ -11,10 +11,6 @@ Find failures that are hidden, mishandled, or that leave persistent state wrong.
 5. Check validation at boundaries: data accepted from outside is parsed into the internal types at the boundary, and invalid data is rejected there rather than stored.
 6. Check conversions and encodings that can lose data: truncation, precision loss, time zone loss, and lossy character encoding on the way to storage.
 
-## Common faults
-
-Swallowed exceptions, `catch` blocks that hide the cause, success reported after failure, non-atomic multi-step writes, non-idempotent retries, unbounded retries, lost messages on crash, partial files, and silent truncation.
-
 ## Not a finding
 
 A broad `catch` at a top-level boundary that logs and reports the error, or a best-effort operation whose loss is documented as acceptable.

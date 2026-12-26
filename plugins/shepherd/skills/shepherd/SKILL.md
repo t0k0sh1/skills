@@ -40,7 +40,7 @@ With several PRs, "this PR" is the one among them whose change the finding is ab
 
 Pick the case first:
 
-- **PR numbers passed:** run steps 1 to 6 for each PR in turn, parents before the PRs stacked on them, then step 7 once for all of them.
+- **PR numbers passed:** run steps 1 to 6 for each PR in turn, parents before the PRs stacked on them, then steps 7 and 8 once for all of them.
 - **A split into several PRs was proposed or agreed in this conversation, and those PRs do not exist yet:** invoking this skill approves that split, even as the reply to "may I open these PRs?". Run steps 1 to 4 on the whole change, then **Split** in place of steps 5 and 6, then steps 7 and 8.
 - **Otherwise:** one PR. Do not split on your own initiative.
 

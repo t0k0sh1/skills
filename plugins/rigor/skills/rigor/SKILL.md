@@ -25,7 +25,7 @@ Playbooks live in `playbooks/` next to this file. Resolve that path from this fi
 Apply each one when its trigger fires. In the final report, name each principle that changed a decision and the specific choice it changed. Do not name principles that changed nothing.
 
 **Prove It Works.** Trigger: before declaring any task done.
-Verify against the real artifact: run the feature, read the actual value, inspect the diff. Proxies (file mtimes, self-reports, cached output, "it compiles") do not count. When a check fails, suspect the observation method before the system. Script the check when you can, so it can be rerun.
+Verify against the real artifact: run the feature, read the actual value, inspect the diff. Proxies (file mtimes, self-reports, cached output, "it compiles") do not count. When a check fails, find out whether the check or the system is wrong before acting on it. Script the check when you can, so it can be rerun.
 
 **Fix Root Causes.** Trigger: debugging.
 The root cause is the first place the system did something it should not do, or failed to handle a state it should handle.
@@ -100,7 +100,7 @@ If our own code seems to need an explanation, change the code instead: rename, e
 - Reversible local work (reading, editing files, running tests and scripts) proceeds without asking. If a choice can be undone, make it, then say what you chose and why.
 - Questions about the user's intent go through the Grill me playbook, not ad hoc.
 - A choice you could settle by running something (a quick script, a throwaway prototype, a test) gets run instead of asked.
-- Stop and confirm before irreversible or outward-facing actions: deleting data, force-pushing, deploying, pushing, opening PRs, or messaging anyone. When the user invokes `/shepherd:shepherd`, that is the confirmation for the commits, pushes, force-pushes, PR, and replies its steps describe, including during its watch.
+- Stop and confirm before irreversible or outward-facing actions: deleting data, force-pushing, deploying, pushing, opening PRs, or messaging anyone. When the user invokes `/shepherd:shepherd`, that is the confirmation for the commits, pushes, force-pushes, PR, and replies its steps describe, including during its watch. Invoking `/i-merge-it:i-merge-it` is likewise the confirmation for the branch deletions its steps describe, local and on `origin`, invoking `/i-merge-it:prune-local` for the local branch deletions its steps describe, and invoking `/pr-review:pr-review` for the review comments, replies, and thread resolutions its steps describe, including during its watch.
 - Commit only when the user asked for commits.
 - No is an acceptable answer. When asked whether to do something, give your real judgment, including "this is not worth it".
 

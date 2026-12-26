@@ -1,7 +1,7 @@
 {
   "name": "bughunt",
   "description": "/bughunt:bughunt hunts for defects in the whole codebase or in the diff between two commits, through six lenses: functional, security, performance, resource leaks, concurrency, and error handling with data integrity. In codebase mode it splits the code into regions, hunts each region in parallel, then traces security and concurrency across regions; in range mode it runs one pass per lens. It verifies every candidate against the code before reporting it, and reports each finding with severity, a failure scenario, and evidence, plus what was and was not covered. It then asks, per finding, whether to file an issue, hand it to /rigor:rigor to fix, or do nothing. It never changes code.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "author": {
     "name": "t0k0sh1",
     "email": "takashi.yamashina@gmail.com"
