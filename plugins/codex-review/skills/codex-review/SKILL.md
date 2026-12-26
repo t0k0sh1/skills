@@ -34,7 +34,7 @@ Write the question to a file in a temporary directory outside the repository, in
 
 - One invariant, two at most, each with the functions and files that must keep it.
 - The events to try against it: a crash point, an interleaving, a retry, old data.
-- When there are uncommitted changes, this paragraph, because Codex is handed only the committed diff: "The change under review also includes uncommitted work that the context below leaves out. Before you judge, read it with `git diff HEAD`, and read these untracked files: <paths>. Do not open any other untracked file." List only the untracked files that belong to the change, and never one that may hold credentials or personal data; with none to list, end the paragraph after `git diff HEAD` and keep the last sentence.
+- When there are uncommitted changes, this paragraph, because Codex is handed only the committed diff: "The change under review also includes uncommitted work that the context below leaves out. Before you judge, read it with `git diff HEAD`, and read these untracked files: `<paths>`. Do not open any other untracked file." List only the untracked files that belong to the change, and never one that may hold credentials or personal data; with none to list, end the paragraph after `git diff HEAD` and keep the last sentence.
 
 Leave out your own suspicions about where the bug is and any finding from another review, so that the opinion stays independent.
 

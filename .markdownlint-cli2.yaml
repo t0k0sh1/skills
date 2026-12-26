@@ -1,0 +1,18 @@
+globs:
+  - "**/*.md"
+
+config:
+  # Paragraphs are written as one unwrapped line.
+  MD013: false
+
+overrides:
+  # The hook injects this file as plain text, so it has no heading.
+  - filter: ["plugins/clear-output/hooks/rules.md"]
+    combine: merge
+    config:
+      MD041: false
+  # A code span holds a string to append, and its leading space is the separator.
+  - filter: ["plugins/shepherd/skills/shepherd/SKILL.md"]
+    combine: merge
+    config:
+      MD038: false

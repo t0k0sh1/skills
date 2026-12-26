@@ -29,6 +29,7 @@ Verify against the real artifact: run the feature, read the actual value, inspec
 
 **Fix Root Causes.** Trigger: debugging.
 The root cause is the first place the system did something it should not do, or failed to handle a state it should handle.
+
 - Reproduce first. Ask "why" until the answer is a wrong decision in the code. When stuck, instrument and read the actual state.
 - Ask whether the state that triggered the symptom is legitimate. If it is, handle it where the code broke. If it should never exist, a check there hides the bug, so find what produced it. Guards, retries, swallowed errors, clamped values, and discarded state are the usual ways to hide a bug.
 - Fix the pattern, not the instance. Find every place with the same fault.
@@ -36,6 +37,7 @@ The root cause is the first place the system did something it should not do, or 
 
 **Attack the Premise.** Trigger: two or more fixes that share one premise have failed the same check.
 Do not start the next fix before the premise is written down and tested.
+
 - Write the premise down: the one sentence every failed fix assumed.
 - Find an observation that would come out differently if the premise were false, and make it. Look at how the failures are distributed, not only at how large they are.
 - If the evidence contradicts the premise, look for what the failures share that it did not predict. If one part always lands on the failing side, change what puts it there instead of adding a mechanism that cleans up after it.
@@ -51,6 +53,7 @@ Migrate every caller and delete the old one in the same change. Update tests to 
 
 **Test Behavior, Not Implementation.** Trigger: writing, changing, or keeping a test.
 A test asserts what users of the code can observe through its interface: return values, errors, state they can read back, and effects on outside systems. Judge each test against two imagined edits:
+
 - Break the behavior (a wrong value, a skipped or doubled effect). If the test still passes, it proves nothing. The usual causes are a loose assertion, an expected value computed by the code under test, and an assertion on data the test built itself.
 - Change the internals and keep every observable result. If the test fails, it is pinned to the implementation.
 
@@ -58,6 +61,7 @@ Keep a test that catches the first edit and survives the second; rewrite or dele
 
 **Derive Cases From the Requirement.** Trigger: writing success criteria, or deciding which tests a change needs.
 List the cases before writing the tests. Tie each case to a line of the requirement or to an input seen in real use:
+
 - Each behavior the requirement names, and each branch it distinguishes.
 - The edges of each input range the requirement defines: empty, one, the limit, and one past the limit.
 - Each error that callers branch on, with an input that triggers it.
@@ -66,6 +70,7 @@ List the cases before writing the tests. Tie each case to a line of the requirem
 Add no case that neither the requirement nor real use reaches (Smallest Change). A coverage percentage is a proxy, not a target: a line can run without any assertion checking its result. Report the case list with the tests, and name each case left untested and why.
 
 **Explain the Number.** Trigger: before measuring, and before trusting, reporting, or acting on a measured number (speedup, regression, latency, throughput, eval result).
+
 - Before running, write which result would change the decision, and the noise floor. Stop when the run-to-run spread is larger than the effect.
 - Ask "why not double?": name the resource or code path that bounds the result, from a profile or counters taken during a run. A guess from reading the code is not a limiter.
 - List what else the number could be measuring (errors, skipped or cached work, code that never ran, noise, a piece too small to matter) and rule out each with evidence.
@@ -75,6 +80,7 @@ Add no case that neither the requirement nor real use reaches (Smallest Change).
 Split by verifiable change, not by issue. Stack a PR on the PR it builds on; branch the rest from trunk. Order the changes so the sequence proves itself: the failing test before the fix, the removal before the reshape, the baseline before the treatment. Each change must pass its checks on its own.
 
 Then split by who has to review, so that the user reads only what needs them. Size and programming language do not decide this.
+
 - **User review:** the part involves any of these:
   - Business judgment: whether the specification fits the business, is consistent with other business processes, or complies with laws and regulations.
   - Critical handling: authentication or authorization, payments or anything else that moves or calculates money, personal data, and operations that cannot be undone, such as deleting data.
