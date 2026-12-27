@@ -1,6 +1,6 @@
 ---
 name: shepherd
-description: Review the change with /code-review (plus /security-review when it touches security, and codex-review when that plugin is installed), commit, push, open a GitHub pull request (or one per part of a split agreed in the conversation), then watch it on a self-paced /loop. Every review finding, from people or any bot such as CodeRabbit, is fixed, sent to an issue, or answered, and then resolved. Rebases on conflicts. Stops when every finding is closed, CI has finished green, and the PR is mergeable. Never merges. `off` stops the watch. Use for /shepherd:shepherd.
+description: Review the change with /code-review (plus /security-review when it touches security, and codex-review when that plugin is installed), commit, push, open a GitHub pull request (or one per part of a split agreed in the conversation), then watch it on a self-paced /loop. Every review finding, from people or any bot such as CodeRabbit, is fixed, sent to an issue, recorded as out of scope, or answered, and then resolved. Rebases on conflicts. Stops when every finding is closed, CI has finished green, and the PR is mergeable. Never merges. `off` stops the watch. Use for /shepherd:shepherd.
 argument-hint: "[pr-number... | off]"
 disable-model-invocation: true
 ---
@@ -38,7 +38,10 @@ Apply this to every finding, from `/code-review`, `/security-review`, Codex, or 
 
 - **Wrong:** the code shows the concern does not hold. Answer with that evidence.
 - **About this PR:** the finding concerns this PR's change, even on lines it did not touch. Fix it in this PR without asking.
-- **Not about this PR:** the finding is valid but concerns code or behavior this PR did not change. Ask the user whether to fix it in this PR or open an issue.
+- **Not about this PR:** the finding is valid but concerns code or behavior this PR did not change. Unless the user's or the repository's instructions say otherwise, evidence of real harm decides, such as a CI failure that happened or a defect that was reproduced:
+  - With such evidence, ask the user whether to fix it in this PR or open an issue.
+  - Without it, record the finding on the PR as out of scope, with the reason, and do not ask or open an issue. A finding from before the PR exists goes in the PR body under `Out of scope`; one from the PR is recorded in the reply that closes it.
+  - When it describes a possible vulnerability, ask the user instead of recording it, because the PR may be public.
 - **Unclear:** you cannot tell whether it is right, or it involves security, data loss, auth, or billing and the fix is not obvious. Ask the user.
 
 With several PRs, "this PR" is the one among them whose change the finding is about, wherever it was reported. Fix it on that PR's branch, then restack the PRs above it as described in `watch.md`.
@@ -65,7 +68,7 @@ Pick the case first:
 3. Also run the `security-review` skill when the change touches any of: authentication, authorization, or permissions; secrets, tokens, or cryptography; parsing external input; building SQL, shell commands, or file paths; a new network entry point such as an API route or webhook; adding or upgrading a dependency.
 4. If Codex is running, wait for it to finish, because it reads the working tree. Triage every finding from steps 2 and 3. Fix the ones about this PR. If any need the user, ask them all in one numbered message and wait for the answer before going on; then apply it, opening issues as described in `watch.md`.
 5. If the current branch is the default branch, create a branch named after the change. Commit, and run the project's checks for the touched paths when the repository documents them.
-6. Push with `git push -u origin HEAD`. If there is no PR for the branch, create one with `gh pr create --base <base> --title <title> --body-file <file>`, following the repository's PR template when it has one, and tagging the title and linking the issue as in **Issue links**. When the conversation says who has to review the PR, the body says so too, checked against the final diff because the fixes in step 4 may have changed it (see **Rules** for what needs user review): for user review, the questions the user has to judge, each with its `file:line`; for agent review, the check that proves the change and its result.
+6. Push with `git push -u origin HEAD`. If there is no PR for the branch, create one with `gh pr create --base <base> --title <title> --body-file <file>`, following the repository's PR template when it has one, listing the findings that **Triage** records as out of scope, and tagging the title and linking the issue as in **Issue links**. When the conversation says who has to review the PR, the body says so too, checked against the final diff because the fixes in step 4 may have changed it (see **Rules** for what needs user review): for user review, the questions the user has to judge, each with its `file:line`; for agent review, the check that proves the change and its result.
 7. Start one watch for all the PRs: run the `loop` skill with no interval and this prompt, filled in, with parents listed before the PRs stacked on them:
    `Watch PRs of <owner>/<repo>: #<number> (branch <branch>, base <base>), ...: read <absolute path of watch.md> and run one pass. Started <UTC timestamp>.`
 8. Tell the user the URL of each PR, which ones need their review, which PR is stacked on which, which PR closes each issue and so has to be merged last, and that the watch has started.
