@@ -30,7 +30,7 @@ Otherwise skip: say in one line that Codex was skipped and why, and stop. If the
 
 ## 2. Ask
 
-Write the question to a file in a temporary directory outside the repository, in English:
+Write the question, in English, to a file in a temporary directory outside the repository. Use the file-writing tool, not a shell command:
 
 - One invariant, two at most, each with the functions and files that must keep it.
 - The events to try against it: a crash point, an interleaving, a retry, old data.
@@ -38,7 +38,7 @@ Write the question to a file in a temporary directory outside the repository, in
 
 Leave out your own suspicions about where the bug is and any finding from another review, so that the opinion stays independent.
 
-Tell the user in one line what Codex is being asked. Then run this from the repository root, in the background, with a timeout of 600000 ms:
+Tell the user in one line what Codex is being asked. Then run this from the repository root, in the background, with a timeout of 600000 ms. Make it the whole command, with literal paths and nothing before or after it: launches that carried the question in the same command have been denied by permission rules.
 
 ```bash
 <absolute path of ask_codex.mjs> <base> <question file>
