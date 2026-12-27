@@ -71,7 +71,7 @@ If a possible vulnerability was not public before, do not describe it on GitHub.
    - If Codex is running, wait for it.
 
    Then check each finding against the code and fix the valid ones about this change. If a fix changed code, go through **Comments** again and rerun the checks. If `code-review`, or a `security-review` that the change needs, could not run, create the PR as a draft whose body says `Reviews pending: <names>`, and say why in your result. A Codex review that could not run holds up nothing.
-2. A valid defect outside this change that you reproduced becomes a new issue, after a search for duplicates. Mention one that you did not reproduce in the PR body only.
+2. A valid defect outside this change that you reproduced becomes a new issue, after a search for duplicates. Its body ends with `<!-- burndown -->`. Mention one that you did not reproduce in the PR body only.
 3. Commit, run `git fetch origin` and `git rebase origin/<default branch>`, and run the checks again if the rebase brought anything in. Push with `git push -u origin HEAD`; if the branch was already on GitHub, note its SHA before the rebase and push with `--force-with-lease=<branch>:<SHA>`.
 4. Create the PR. The title follows the repository's format and starts with `[#<issue>]`, or `[#<issue> partial]` when part of the issue stays open. The body says `Closes #<issue>`, or `Part of #<issue>` when partial, and then: the problem and root cause, the change, the source that settles the correct behavior, the reproduction before and after with its output, and, for a critical area, what to check before a release. If the issue has the `burndown:needs-answer` label and no open question is left, remove the label.
 

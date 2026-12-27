@@ -33,11 +33,12 @@ The run file is the memory of the run, because the conversation may be summarize
    - `not_ours`: take it off the list and never touch it.
 
    A head SHA that differs from the recorded one means that somebody else pushed: the PR waits for a person, whatever its gate says. For a PR of an earlier session without a recorded SHA, record the current one if `foreign_commits` is empty. A PR whose body says `Reviews pending` is a draft of our own: run those reviews (**Starting a worker**), then mark it ready.
-4. **Worker.** There is one worktree, so at most one worker runs at a time. If none is running, start the first task that applies:
+4. **New issues.** When the scope is every open issue, and no worker is running, run `burndown.py queue --repo <owner>/<repo> --added-since <start time>`. Put `ready` ones that are in none of the lists in the queue, in the order that step 6 of **Start** in `SKILL.md` gives. It leaves out the issues that this run filed itself: they wait for the next run, so that a run which keeps finding defects still ends.
+5. **Worker.** There is one worktree, so at most one worker runs at a time. If none is running, start the first task that applies:
    - a revert;
    - an open PR that does not wait for a person and has the gate `fix`, or is `ready` but needs a rebase (**Merge**, step 2). Continue the worker that made it with `SendMessage`, or start a new one. A round that only rebased does not count. After three other rounds, give up on the PR: close it, keep its branch, and ask on the issue with what was tried;
    - the next issue in the queue, if fewer than three PRs are open, those that wait for a person included, and none of its `paths` is a source file that one of them changes. If the first issue collides, take the next one that does not. Run `burndown.py queue` for that issue again first, and pass over it unless it is still `ready` or `answered`.
-5. **Next wake-up.** If the run is over, go to **End**. Otherwise call `ScheduleWakeup` with the same loop prompt: 270 seconds when a check is pending or settling, and 1800 seconds otherwise. The end of a worker wakes the session by itself.
+6. **Next wake-up.** If the run is over, go to **End**. Otherwise call `ScheduleWakeup` with the same loop prompt: 270 seconds when a check is pending or settling, and 1800 seconds otherwise. The end of a worker wakes the session by itself.
 
 ## Starting a worker
 
@@ -65,7 +66,7 @@ When it finishes, check its result before recording it:
 
 The run is over in one of these cases:
 
-- **Nothing can go on:** no worker is running, no open PR is left that does not wait for a person, every entry in `Merged` is `green` or `reverted`, and no issue in the queue can be started. Before you accept this, run `burndown.py queue` for the scope once more, and go on if it shows an `answered` or `ready` issue that can be started and that this run has not handled since. Issues opened during the run are not added.
+- **Nothing can go on:** no worker is running, no open PR is left that does not wait for a person, every entry in `Merged` is `green` or `reverted`, and no issue in the queue can be started. Before you accept this, run `burndown.py queue` for the scope once more, and go on if it shows an `answered` or `ready` issue that can be started and that this run has not handled since. Do not count issues with `filed_by_burndown` that were created after the start time. When the scope is numbers or a query, do not count any issue created after it.
 - **Merges are denied**, and the limit of three open PRs is reached.
 - **Three failures in a row**, or one of the stops in step 2 of **Pass**. These end the run even when issues could be started.
 
@@ -77,5 +78,5 @@ Lead with a default branch that is still red, if it is, and then the counts: mer
 
 1. **Merged changes in critical areas**, to look at before the next release: PR, what changed, and what to check. These are changes to authentication, authorization, secrets, money, personal data, or code that can lose or delete data.
 2. **Questions**, grouped by issue with the link: each question, its options, and the recommendation, short enough to answer from the report. Say that answering on the issue and running `/burndown:burndown` again picks them up.
-3. PRs left open and what each waits for, reverted PRs, issues left out or not started and why, issues opened on the way, and possible vulnerabilities that were not filed.
+3. PRs left open and what each waits for, reverted PRs, issues left out or not started and why, issues this run filed, which the next run takes up, and possible vulnerabilities that were not filed.
 4. The other merged PRs, one line each.

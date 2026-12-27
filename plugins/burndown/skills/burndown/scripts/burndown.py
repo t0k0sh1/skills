@@ -2,7 +2,7 @@
 """Print the issue queue, a pull request's merge gate, or a commit's CI as JSON. Read-only.
 
 Usage:
-  burndown.py queue --repo OWNER/NAME [--search QUERY] [ISSUE...]
+  burndown.py queue --repo OWNER/NAME [--search QUERY] [--added-since TIME] [ISSUE...]
   burndown.py pr --repo OWNER/NAME NUMBER
   burndown.py commit --repo OWNER/NAME SHA
 
@@ -77,6 +77,10 @@ def gh_json(*args):
 def paginated(path, items=".[]"):
     lines = run("gh", "api", "--paginate", path, "--jq", items).split("\n")
     return [json.loads(line) for line in lines if line.strip()]
+
+
+def parse_time(value):
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
 def login(user):
@@ -158,6 +162,17 @@ def status(issue, our_prs, claims, comments_of, me):
     return "waiting" if LABEL in {label["name"] for label in issue["labels"]} else "ready"
 
 
+def filed_by_burndown(issue, me):
+    return login(issue["user"]) == me and OWN_COMMENT in (issue["body"] or "")
+
+
+def added_since(issues, start, me):
+    """Issues that people opened after the start, without those a run filed itself."""
+    return [
+        i for i in issues if parse_time(i["created_at"]) > start and not filed_by_burndown(i, me)
+    ]
+
+
 def queue(args):
     repo = args.repo
     issues = paginated(f"repos/{repo}/issues?state=open&per_page=100")
@@ -177,6 +192,8 @@ def queue(args):
         "number,title,closingIssuesReferences,isCrossRepository,author,headRefName",
     )  # fmt: skip
     me = gh_json("api", "user")["login"]
+    if args.added_since:
+        issues = added_since(issues, args.added_since, me)
     by_pr, by_branch = claimed_by_prs(prs), claimed_by_branches()
     result = []
     for issue in issues:
@@ -192,6 +209,8 @@ def queue(args):
             {
                 "number": number,
                 "title": issue["title"],
+                "created_at": issue["created_at"],
+                "filed_by_burndown": filed_by_burndown(issue, me),
                 "labels": [label["name"] for label in issue["labels"]],
                 "status": status(
                     issue,
@@ -271,7 +290,7 @@ def finished_at(item):
     for key in ("completedAt", "startedAt", "createdAt"):
         value = item.get(key)
         if value and not value.startswith("0001-"):
-            return datetime.fromisoformat(value.replace("Z", "+00:00"))
+            return parse_time(value)
     return None
 
 
@@ -513,6 +532,7 @@ def main():
     queue_parser = commands.add_parser("queue")
     queue_parser.add_argument("--repo", required=True)
     queue_parser.add_argument("--search")
+    queue_parser.add_argument("--added-since", type=parse_time, metavar="TIME")
     queue_parser.add_argument("issues", type=int, nargs="*")
     queue_parser.set_defaults(handler=queue)
     pr_parser = commands.add_parser("pr")

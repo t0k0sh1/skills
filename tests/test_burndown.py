@@ -80,6 +80,24 @@ class StatusTest(unittest.TestCase):
         self.assertEqual(status(labels=[burndown.LABEL]), "waiting")
 
 
+class AddedIssuesTest(unittest.TestCase):
+    def test_only_issues_that_people_opened_after_the_start_join(self):
+        def opened(number, time, user=ME, body="It crashes."):
+            return {"number": number, "created_at": time, "user": user, "body": body}
+
+        filed = "It crashes.\n<!-- burndown -->"
+        issues = [
+            opened(1, "2026-01-01T08:59:59Z"),
+            opened(2, "2026-01-01T09:00:01Z"),
+            opened(3, "2026-01-01T09:00:01Z", body=filed),
+            opened(4, "2026-01-01T09:00:01Z", OTHER, filed),
+            opened(5, "2026-01-01T09:00:01Z", OTHER, None),
+        ]
+        start = burndown.parse_time("2026-01-01T09:00:00Z")
+        added = burndown.added_since(issues, start, "me")
+        self.assertEqual([i["number"] for i in added], [2, 4, 5])
+
+
 class ClaimTest(unittest.TestCase):
     def test_pr_claims_issues_by_title_tag_and_closing_keyword(self):
         tagged = pr(
