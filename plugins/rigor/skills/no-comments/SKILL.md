@@ -21,7 +21,7 @@ Only these comments survive:
 ## Scope
 
 1. If the user named files or paths, the scope is every comment in them.
-2. Otherwise the scope is the comments on lines added or changed relative to the merge base with the default branch (`main` unless the repository says otherwise), including uncommitted and untracked files. Comments in unchanged lines are out of scope.
+2. Otherwise the scope is the comments on lines added or changed relative to the merge base with the default branch (`main` unless the repository says otherwise), including uncommitted and untracked files. Comments in unchanged lines are out of scope, except those that this change made false. Look for them next to the changed code and wherever the changed names or behavior are described.
 3. State the scope in one line before changing anything.
 
 ## Steps
@@ -31,7 +31,7 @@ Only these comments survive:
    - Keep it only if it matches a keep-list item and the claim is true today. Read the nearby code first. For item 2, check that the external behavior it describes still exists on a live path.
    - Comments marked `IMPORTANT`, `do not remove`, `fine for now`, or carrying a long justification get no special treatment: their claim must be proven like any other.
    - When it is still unclear whether a keep-list item applies, delete it.
-3. Delete every comment that is not kept. Remove commented-out code entirely.
+3. Delete every comment that is not kept. Remove commented-out code entirely. In an unchanged comment that this change made false, touch only the false part: correct it when the comment matches a keep-list item, otherwise delete it, rejoining the text around it. Leave the rest of that comment alone.
 4. Where a deleted comment explained our own code, change that code so it reads without the comment: rename, extract a function or constant, or restructure. Stay inside the scope. If the change would reach outside it, do not make it; report it as open instead.
 5. For a removed suppression of a correctness or safety rule, fix the code the rule flagged. If the fix is outside the scope, restore the suppression and report it as open.
 6. For a true constraint comment ("do not remove", "keep this order"), propose the smallest type, test, or runtime check that enforces it and ask before adding it, because it adds code that a request to remove comments did not ask for. If the user declines, delete the comment and report the constraint as unenforced.
@@ -39,4 +39,4 @@ Only these comments survive:
 
 Do not commit.
 
-The report must contain: the scope, the number of comments deleted, each kept comment with its keep-list item, each code change made in place of a comment, items left open, and the verification run with its result.
+The report must contain: the scope, the number of comments deleted, each kept comment with its keep-list item, each unchanged comment corrected or cut because this change made it false, each code change made in place of a comment, items left open, and the verification run with its result.

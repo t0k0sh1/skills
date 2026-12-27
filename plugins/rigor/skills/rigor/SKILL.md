@@ -93,7 +93,7 @@ Plan the parts, their order, and their reviewers before editing; one part is a v
 **No Comments.** Trigger: writing or changing code.
 Do not write comments. The only exceptions are the kinds on the keep list in `../no-comments/SKILL.md` (license headers, behavior forced by an external dependency, tool directives, public API doc comments, links to an issue or spec). Read that list before writing any comment. Never suppress a lint rule that protects correctness or safety; fix the code.
 
-If our own code seems to need an explanation, change the code instead: rename, extract, or restructure until it reads without prose. A constraint such as "do not remove" belongs in a type, test, or runtime check, not a comment. Narration, commented-out code, and justifications of workarounds are never kept. Apply this to code you write or change; leave comments in untouched code alone.
+If our own code seems to need an explanation, change the code instead: rename, extract, or restructure until it reads without prose. A constraint such as "do not remove" belongs in a type, test, or runtime check, not a comment. Narration, commented-out code, and justifications of workarounds are never kept. Apply this to code you write or change; leave comments in untouched code alone, except to correct or delete what your change made false.
 
 ## Autonomy
 
