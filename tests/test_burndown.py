@@ -24,6 +24,10 @@ STRANGER = {"user": OTHER, "author_association": "NONE", "body": "1b"}
 CLOSED = {"user": ME, "author_association": "OWNER", "body": "Kept.\n<!-- burndown-closed -->"}
 
 
+def trusted(item):
+    return item["author_association"] == "OWNER"
+
+
 def status(comments=(), claims=(), our_prs=(), association="OWNER", labels=()):
     issue = {
         "number": 7,
@@ -31,7 +35,7 @@ def status(comments=(), claims=(), our_prs=(), association="OWNER", labels=()):
         "labels": [{"name": label} for label in labels],
         "comments": len(comments),
     }
-    return burndown.status(issue, list(our_prs), list(claims), lambda _: list(comments), "me")
+    return burndown.status(issue, list(our_prs), list(claims), lambda _: list(comments), trusted)
 
 
 def pr(**fields):
@@ -44,6 +48,10 @@ def pr(**fields):
         "headRefName": "burndown/12",
         **fields,
     }
+
+
+def reference(number, repo):
+    return {"number": number, "repository": {"name": repo, "owner": {"login": "o"}}}
 
 
 class StatusTest(unittest.TestCase):
@@ -98,13 +106,26 @@ class AddedIssuesTest(unittest.TestCase):
         self.assertEqual([i["number"] for i in added], [2, 4, 5])
 
 
+class TrustTest(unittest.TestCase):
+    def test_only_people_who_may_push_are_trusted(self):
+        def item(association, user):
+            return {"author_association": association, "user": {"login": user}}
+
+        with mock.patch.object(burndown, "can_write", lambda _, user: user == "writer"):
+            self.assertTrue(burndown.is_trusted("o/r", item("OWNER", "me")))
+            self.assertTrue(burndown.is_trusted("o/r", item("MEMBER", "writer")))
+            self.assertFalse(burndown.is_trusted("o/r", item("MEMBER", "reader")))
+            self.assertFalse(burndown.is_trusted("o/r", item("COLLABORATOR", "reader")))
+            self.assertFalse(burndown.is_trusted("o/r", item("CONTRIBUTOR", "writer")))
+
+
 class ClaimTest(unittest.TestCase):
     def test_pr_claims_issues_by_title_tag_and_closing_keyword(self):
         tagged = pr(
             title="[#12 1/2] [#15 partial] fix: x (#99)",
-            closingIssuesReferences=[{"number": 20}],
+            closingIssuesReferences=[reference(20, "repo"), reference(30, "docs")],
         )
-        self.assertEqual(set(burndown.claimed_by_prs([tagged])), {12, 15, 20})
+        self.assertEqual(set(burndown.claimed_by_prs([tagged], "o/repo")), {12, 15, 20})
 
     def test_only_our_branch_in_the_same_repository_is_ours(self):
         self.assertTrue(burndown.is_ours(pr(), "me"))
@@ -137,15 +158,15 @@ class ReadingTest(unittest.TestCase):
             self.assertEqual(burndown.paginated("x"), [{"body": "a\u0085b"}])
 
 
-def check_run(conclusion, started="2026-01-01T00:00:00Z", status="COMPLETED", workflow="ci"):
+def check_run(conclusion, run=1, status="COMPLETED"):
     return {
         "__typename": "CheckRun",
         "name": "test",
-        "workflowName": workflow,
         "status": status,
         "conclusion": conclusion,
-        "startedAt": started,
-        "completedAt": started,
+        "startedAt": "2026-01-01T00:00:00Z",
+        "completedAt": "2026-01-01T00:00:00Z",
+        "detailsUrl": f"https://github.com/o/r/actions/runs/{run}/job/5",
     }
 
 
@@ -161,29 +182,26 @@ class ChecksTest(unittest.TestCase):
         }.items():
             self.assertEqual(burndown.bucket(check_run(conclusion)), group)
 
-    def test_newer_run_replaces_a_cancelled_one_but_not_a_failure(self):
-        newer = check_run("SUCCESS", "2026-01-01T00:01:00Z")
-        cancelled, failed = check_run("CANCELLED"), check_run("FAILURE")
-        self.assertEqual(burndown.without_replaced([cancelled, newer]), [newer])
-        self.assertEqual(burndown.without_replaced([failed, newer]), [failed, newer])
-        self.assertEqual(burndown.without_replaced([cancelled]), [cancelled])
-
-    def test_queued_run_without_a_start_time_replaces_a_cancelled_one(self):
-        queued = check_run("", "0001-01-01T00:00:00Z", status="QUEUED")
-        self.assertEqual(burndown.without_replaced([check_run("CANCELLED"), queued]), [queued])
-
-    def test_same_name_outside_a_workflow_replaces_nothing(self):
-        cancelled = check_run("CANCELLED", workflow="")
-        newer = check_run("SUCCESS", "2026-01-01T00:01:00Z", workflow="")
-        self.assertEqual(burndown.without_replaced([cancelled, newer]), [cancelled, newer])
+    def test_newer_run_of_the_same_workflow_and_event_replaces_a_result(self):
+        runs = {1: ("ci", "pull_request"), 2: ("ci", "pull_request"), 3: ("ci", "push")}
+        for old in (check_run("FAILURE"), check_run("CANCELLED")):
+            passed, queued = check_run("SUCCESS", 2), check_run("", 2, status="QUEUED")
+            self.assertEqual(burndown.without_replaced([old, passed], runs), [passed])
+            self.assertEqual(burndown.without_replaced([old, queued], runs), [queued])
+            for other in (check_run("SKIPPED", 2), check_run("SUCCESS", 3)):
+                self.assertEqual(burndown.without_replaced([old, other], runs), [old, other])
+            self.assertEqual(burndown.without_replaced([old, passed], {}), [old, passed])
 
     def test_result_of_a_merge_commit(self):
+        failed, cancelled = {"result": "FAILURE"}, {"result": "CANCELLED"}
+
         def result(settled=1000, **groups):
             checks = {"failing": [], "pending": [], "not_run": [], "passed": [], **groups}
             return burndown.commit_result(checks, settled)
 
         self.assertEqual(result(passed=[{}]), "green")
-        self.assertEqual(result(passed=[{}], failing=[{}], pending=[{}]), "red")
+        self.assertEqual(result(failing=[failed, cancelled], pending=[{}]), "red")
+        self.assertEqual(result(passed=[{}], failing=[cancelled]), "cancelled")
         self.assertEqual(result(passed=[{}], pending=[{}]), "pending")
         self.assertEqual(result(passed=[{}], settled=299), "pending")
         self.assertEqual(result(not_run=[{}]), "no_checks")
@@ -270,7 +288,7 @@ def ack(kind, item, author="me"):
 
 
 def open_ids(comments=(), reviews=()):
-    items = burndown.unanswered(list(reviews), list(comments), "me")
+    items = burndown.unanswered(list(reviews), list(comments), "me", trusted)
     return [item["ack"].split("@")[0] for item in items]
 
 
@@ -308,8 +326,8 @@ class FindingsTest(unittest.TestCase):
                 "comments": {"nodes": [comment]},
             }
 
-        self.assertEqual(burndown.open_threads([thread("PENDING")]), [])
-        self.assertEqual(len(burndown.open_threads([thread("SUBMITTED")])), 1)
+        self.assertEqual(burndown.open_threads([thread("PENDING")], trusted), [])
+        self.assertEqual(len(burndown.open_threads([thread("SUBMITTED")], trusted)), 1)
 
 
 if __name__ == "__main__":

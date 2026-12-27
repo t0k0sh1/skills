@@ -20,23 +20,27 @@ The run file is the memory of the run, because the conversation may be summarize
 ## Pass
 
 1. **Look.** Run `burndown.py pr` for each of the `Open PRs`. Record those that turn out to be merged with their `mergeCommit`, because a session can end right after a merge.
-2. **Default branch.** For each entry in `Merged` that is `pending` or `red`, run `burndown.py commit --repo <owner>/<repo> <merge commit>`. `no_checks` counts as `pending` for 15 minutes after the merge, and then as `green`; say so in the report. While an entry is `pending`, merge nothing. For a `red` one, rerun the failed jobs once. If it stays red:
-   - When the log shows that this run did not cause it, stop the run (**End**).
-   - Otherwise revert it. Look for a PR from the branch `burndown/revert-<PR number>` in any state first (`gh pr list --head <branch> --state all`), because an earlier session may have made it. If there is none, that revert is the next worker task. The revert goes through the same gate as every PR, and until it is merged, it is the only PR that may be merged.
+2. **Default branch.** For each entry in `Merged` that is not `green` or `reverted`, run `burndown.py commit --repo <owner>/<repo> <merge commit>` and act on `ci`. While an entry is neither, merge nothing but a revert.
+   - `green`: record it.
+   - `no_checks`: `pending` for 15 minutes after the merge, then `green`; say so in the report.
+   - `pending`: wait. After two hours, stop the run (**End**) and name the check, which may need an approval.
+   - `cancelled` or `red`: when the default branch has a newer commit, judge that one, which contains the merge. If it is `green`, the entry is `green`, because somebody repaired it. If its CI has not finished, wait.
+   - Still `cancelled` or `red`: rerun the failed jobs once. If it stays `red` and the log shows that this run did not cause it, or it stays `cancelled`, stop the run (**End**).
+   - Otherwise revert the merge. Look for a PR from the branch `burndown/revert-<PR number>` in any state first (`gh pr list --head <branch> --state all`), because an earlier session may have made it. If there is none, that revert is the next worker task. It goes through the same gate as every PR.
    - Once the revert's own merge commit is `green`, set the reverted entry to `reverted`. Then reopen the issue, comment with the failure, and queue the issue again; after its second revert, ask on the issue instead (**Ask** in `worker.md`).
    - If the revert itself waits for a person or turns the branch red, stop the run and lead the report with it.
 3. **Open PRs.** Act on the `gate` of each:
    - `ready`: **Merge**. At most one per pass.
    - `fix`: a worker task.
-   - `wait`: leave it. It **waits for a person** when `wait` holds `foreign_commits`, `draft`, `approval_required`, or `changes_requested`, when `no_checks` or `blocked_by_branch_rule` has lasted 15 minutes, or when anything else has lasted two hours.
-   - `closed`: somebody decided against it. Move the issue to `Skipped` without commenting.
+   - `wait`: leave it. It **waits for a person** when `wait` holds `draft`, `approval_required`, or `changes_requested`, when `no_checks` or `blocked_by_branch_rule` has lasted 15 minutes, or when anything else has lasted two hours.
+   - `closed`: unless this run closed it, somebody decided against it. Move the issue to `Skipped`, and comment on it that a reply there takes it up again, ending with `<!-- burndown-closed -->`, so that no later run repeats the change.
    - `not_ours`: take it off the list and never touch it.
 
-   A head SHA that differs from the recorded one means that somebody else pushed: the PR waits for a person, whatever its gate says. For a PR of an earlier session without a recorded SHA, record the current one if `foreign_commits` is empty. A PR whose body says `Reviews pending` is a draft of our own: run those reviews (**Starting a worker**), then mark it ready.
+   When `foreign_commits` is not empty, or the head SHA differs from the recorded one, somebody else pushed: the PR waits for a person, whatever its gate says. For a PR of an earlier session without a recorded SHA, record the current one if `foreign_commits` is empty. A PR whose body says `Reviews pending` is a draft of our own: run those reviews (**Starting a worker**), then mark it ready.
 4. **New issues.** When the scope is every open issue, and no worker is running, run `burndown.py queue --repo <owner>/<repo> --added-since <start time>`. Put `ready` ones that are in none of the lists in the queue, in the order that step 6 of **Start** in `SKILL.md` gives. It leaves out the issues that this run filed itself: they wait for the next run, so that a run which keeps finding defects still ends.
-5. **Worker.** There is one worktree, so at most one worker runs at a time. If none is running, start the first task that applies:
+5. **Worker.** There is one worktree, so at most one worker runs at a time. Stop one that has run for four hours with `TaskStop`, and treat it as `failed`. If none is running, start the first task that applies:
    - a revert;
-   - an open PR that does not wait for a person and has the gate `fix`, or is `ready` but needs a rebase (**Merge**, step 2). Continue the worker that made it with `SendMessage`, or start a new one. A round that only rebased does not count. After three other rounds, give up on the PR: close it, keep its branch, and ask on the issue with what was tried;
+   - an open PR that does not wait for a person and has the gate `fix`, or is `ready` but needs a rebase (**Merge**, step 2). Continue the worker that made it with `SendMessage`, or start a new one. A round that only rebased, or only acknowledged comments without a valid finding, does not count. After three other rounds, give up on the PR: close it, keep its branch, and ask on the issue with what was tried. After ten rounds of any kind, it waits for a person;
    - the next issue in the queue, if fewer than three PRs are open, those that wait for a person included, and none of its `paths` is a source file that one of them changes. If the first issue collides, take the next one that does not. Run `burndown.py queue` for that issue again first, and pass over it unless it is still `ready` or `answered`.
 6. **Next wake-up.** If the run is over, go to **End**. Otherwise call `ScheduleWakeup` with the same loop prompt: 270 seconds when a check is pending or settling, and 1800 seconds otherwise. The end of a worker wakes the session by itself.
 
@@ -51,7 +55,7 @@ When it finishes, check its result before recording it:
 - **not_a_bug**, **fixed_already**: record it.
 - **waiting:** the PR waits for a person.
 - **superseded:** another session owns the run. Stop as under **Owner**.
-- **failed:** the worker could not work at all (no disk space, no tool, no network). Put the issue back in the queue and add one to `Failures in a row`. Any other result sets it to zero.
+- **failed:** the worker could not work at all (no disk space, no tool, no network). Put the issue back at the end of the queue, or in `Skipped` when it failed before, and add one to `Failures in a row`. Any other result sets it to zero.
 
 ## Merge
 
@@ -68,7 +72,7 @@ The run is over in one of these cases:
 
 - **Nothing can go on:** no worker is running, no open PR is left that does not wait for a person, every entry in `Merged` is `green` or `reverted`, and no issue in the queue can be started. Before you accept this, run `burndown.py queue` for the scope once more, and go on if it shows an `answered` or `ready` issue that can be started and that this run has not handled since. Do not count issues with `filed_by_burndown` that were created after the start time. When the scope is numbers or a query, do not count any issue created after it.
 - **Merges are denied**, and the limit of three open PRs is reached.
-- **Three failures in a row**, or one of the stops in step 2 of **Pass**. These end the run even when issues could be started.
+- **Three failures in a row**, or one of the stops in step 2 of **Pass**. Stop a running worker first. These end the run even when issues could be started.
 
 Call `ScheduleWakeup` with `stop: true`, set `State` to `stopped`, remove the worktree with `git worktree remove` if it is clean, and report.
 

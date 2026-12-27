@@ -14,6 +14,7 @@ burndown/ branch of the same repository: a fork can use any branch name.
 """
 
 import argparse
+import functools
 import hashlib
 import json
 import re
@@ -29,9 +30,9 @@ OWN_COMMENT = "<!-- burndown"
 OWN_BRANCHES = "burndown/"
 OWN_WORKTREE = "burndown"
 ACK_RE = re.compile(r"<!-- burndown-ack (\S+) -->")
-TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}
+INSIDERS = {"MEMBER", "COLLABORATOR"}
 NOT_RUN = {"SKIPPED", "NEUTRAL"}
-REPLACEABLE = {"CANCELLED", "STALE"}
+RUN_ID_RE = re.compile(r"/actions/runs/(\d+)")
 COMPARE_LIMIT = 300
 SEARCH_LIMIT = 1000
 SETTLE_SECONDS = 300
@@ -87,27 +88,40 @@ def login(user):
     return (user or {}).get("login")
 
 
-def question_state(comments, me):
-    """What our last word on the issue leaves open; None when we have asked nothing.
+@functools.cache
+def can_write(repo, user):
+    path = f"repos/{repo}/collaborators/{user}/permission"
+    result = subprocess.run(
+        ["gh", "api", path, "--jq", ".permission"], capture_output=True, text=True, check=False
+    )
+    return result.returncode == 0 and result.stdout.strip() in ("admin", "write")
+
+
+def is_trusted(repo, item):
+    """Whether the author may push: membership or a read-only invitation is not enough."""
+    association = item["author_association"]
+    return association == "OWNER" or (
+        association in INSIDERS and can_write(repo, login(item["user"]))
+    )
+
+
+def question_state(comments, trusted):
+    """What the last word of a run on the issue leaves open; None without one.
 
     `waiting` for an answer, `answered`, or `set_aside` when nothing is left to
-    do. Only a comment by someone with access to the repository is an answer,
-    and only our own account asks or closes: anyone can write a marker.
+    do. Only people who may push can ask, close, or answer: anyone can write a
+    marker.
     """
-    ours = [
+    marked = [
         i
         for i, c in enumerate(comments)
-        if login(c["user"]) == me
-        and any(m in (c["body"] or "") for m in (QUESTION_MARKER, CLOSED_MARKER))
+        if any(m in (c["body"] or "") for m in (QUESTION_MARKER, CLOSED_MARKER)) and trusted(c)
     ]
-    if not ours:
+    if not marked:
         return None
-    if any(
-        c["author_association"] in TRUSTED and OWN_COMMENT not in (c["body"] or "")
-        for c in comments[ours[-1] + 1 :]
-    ):
+    if any(OWN_COMMENT not in (c["body"] or "") and trusted(c) for c in comments[marked[-1] + 1 :]):
         return "answered"
-    return "set_aside" if CLOSED_MARKER in comments[ours[-1]]["body"] else "waiting"
+    return "set_aside" if CLOSED_MARKER in comments[marked[-1]]["body"] else "waiting"
 
 
 def is_ours(pr, me):
@@ -118,11 +132,16 @@ def is_ours(pr, me):
     )
 
 
-def claimed_by_prs(prs):
+def claimed_by_prs(prs, repo):
     claims = {}
     for pr in prs:
         numbers = {int(n) for n in TITLE_TAG_RE.findall(pr["title"])}
-        numbers |= {issue["number"] for issue in pr["closingIssuesReferences"]}
+        numbers |= {
+            issue["number"]
+            for issue in pr["closingIssuesReferences"]
+            if f"{issue['repository']['owner']['login']}/{issue['repository']['name']}".lower()
+            == repo.lower()
+        }
         for number in numbers:
             claims.setdefault(number, []).append(pr)
     return claims
@@ -149,14 +168,14 @@ def claimed_by_branches():
     return claims
 
 
-def status(issue, our_prs, claims, comments_of, me):
-    if issue["author_association"] not in TRUSTED:
+def status(issue, our_prs, claims, comments_of, trusted):
+    if not trusted(issue):
         return "untrusted_author"
     if our_prs:
         return "our_pr"
     if claims:
         return "in_progress"
-    state = question_state(comments_of(issue["number"]), me) if issue["comments"] else None
+    state = question_state(comments_of(issue["number"]), trusted) if issue["comments"] else None
     if state:
         return state
     return "waiting" if LABEL in {label["name"] for label in issue["labels"]} else "ready"
@@ -194,7 +213,7 @@ def queue(args):
     me = gh_json("api", "user")["login"]
     if args.added_since:
         issues = added_since(issues, args.added_since, me)
-    by_pr, by_branch = claimed_by_prs(prs), claimed_by_branches()
+    by_pr, by_branch = claimed_by_prs(prs, repo), claimed_by_branches()
     result = []
     for issue in issues:
         number = issue["number"]
@@ -217,7 +236,7 @@ def queue(args):
                     our_prs,
                     claims,
                     lambda n: paginated(f"repos/{repo}/issues/{n}/comments?per_page=100"),
-                    me,
+                    functools.partial(is_trusted, repo),
                 ),
                 "our_prs": our_prs,
                 "claimed_by": claims,
@@ -246,32 +265,41 @@ def bucket(item):
     return "not_run" if result in NOT_RUN else "failing"
 
 
-def check_key(item):
-    return item.get("workflowName"), item.get("name") or item.get("context")
+def run_id(item):
+    match = RUN_ID_RE.search(item.get("detailsUrl") or "")
+    return int(match.group(1)) if match else None
 
 
-def without_replaced(rollup):
-    """Drop cancelled runs that a newer run of the same workflow's check replaces.
+def workflow_runs(repo, sha):
+    """The workflow and event of each run on the commit, by run ID."""
+    runs = paginated(f"repos/{repo}/actions/runs?head_sha={sha}&per_page=100", ".workflow_runs[]")
+    return {r["id"]: (r["workflow_id"], r["event"]) for r in runs}
 
-    A check without a workflow comes from another app, and its name alone does
-    not show that two results belong together.
+
+def without_replaced(rollup, runs):
+    """Drop results that a newer run of the same workflow, for the same event, replaces.
+
+    A skipped result replaces nothing: a run started by a label must not hide
+    the tests that failed on the push.
     """
 
-    def replaces(other, item):
-        if check_key(other) != check_key(item) or bucket(other) == "not_run":
-            return False
-        if bucket(other) == "pending":
-            return True
-        newer = (other.get("startedAt") or "") > (item.get("startedAt") or "")
-        return conclusion(other) not in REPLACEABLE and newer
+    def key(item):
+        origin = runs.get(run_id(item))
+        return origin and (*origin, item.get("name"))
 
-    return [
-        item
-        for item in rollup
-        if conclusion(item) not in REPLACEABLE
-        or not item.get("workflowName")
-        or not any(replaces(other, item) for other in rollup)
-    ]
+    def replaced(item):
+        return key(item) and any(
+            key(other) == key(item) and run_id(other) > run_id(item) and bucket(other) != "not_run"
+            for other in rollup
+        )
+
+    return [item for item in rollup if not replaced(item)]
+
+
+def current_checks(repo, sha, rollup):
+    if all(bucket(item) != "failing" for item in rollup):
+        return rollup
+    return without_replaced(rollup, workflow_runs(repo, sha))
 
 
 def group_checks(rollup):
@@ -280,6 +308,7 @@ def group_checks(rollup):
         groups[bucket(item)].append(
             {
                 "name": item.get("name") or item.get("context"),
+                "result": conclusion(item),
                 "link": item.get("detailsUrl") or item.get("targetUrl"),
             }
         )
@@ -321,10 +350,10 @@ def review_state(repo, number):
         for review in pr["latestOpinionatedReviews"]["nodes"]
         if review["state"] == "CHANGES_REQUESTED"
     ]
-    return open_threads(threads), objectors
+    return open_threads(threads, functools.partial(is_trusted, repo)), objectors
 
 
-def open_threads(threads):
+def open_threads(threads, trusted):
     """Unresolved threads, without the ones the viewer has drafted but not submitted."""
     return [
         {
@@ -335,7 +364,9 @@ def open_threads(threads):
             "comments": [
                 {
                     "author": login(c["author"]),
-                    "trusted": c["authorAssociation"] in TRUSTED,
+                    "trusted": trusted(
+                        {"author_association": c["authorAssociation"], "user": c["author"]}
+                    ),
                     "bot": (c["author"] or {}).get("__typename") == "Bot",
                     "url": c["url"],
                     "body": c["body"],
@@ -355,7 +386,7 @@ def ack_value(kind, item):
     return f"{kind}:{item['id']}@{digest}"
 
 
-def unanswered(reviews, comments, me):
+def unanswered(reviews, comments, me, trusted):
     """Review bodies and comments without our ack for their present text."""
     acked = {
         marker
@@ -377,7 +408,7 @@ def unanswered(reviews, comments, me):
         {
             "ack": ack,
             "author": login(i["user"]),
-            "trusted": i["author_association"] in TRUSTED,
+            "trusted": trusted(i),
             "bot": (i["user"] or {}).get("type") == "Bot",
             "url": i["html_url"],
             "body": i["body"],
@@ -471,8 +502,10 @@ def commit_checks(repo, sha):
 
 
 def commit_result(checks, settled):
-    if checks["failing"]:
+    if any(c["result"] != "CANCELLED" for c in checks["failing"]):
         return "red"
+    if checks["failing"]:
+        return "cancelled"
     if checks["pending"]:
         return "pending"
     if not checks["passed"]:
@@ -481,7 +514,7 @@ def commit_result(checks, settled):
 
 
 def commit(args):
-    rollup = commit_checks(args.repo, args.sha)
+    rollup = current_checks(args.repo, args.sha, commit_checks(args.repo, args.sha))
     checks = group_checks(rollup)
     settled = seconds_since_last_check(rollup, datetime.now(timezone.utc))
     return {"sha": args.sha, "ci": commit_result(checks, settled), "checks": checks}
@@ -501,7 +534,7 @@ def pull_request(args):
     me = gh_json("api", "user")["login"]
     if not is_ours(pr, me):
         return {"pr": pr, "gate": "not_ours"}
-    rollup = without_replaced(rollup)
+    rollup = current_checks(repo, pr["headRefOid"], rollup)
     checks = group_checks(rollup)
     settled = seconds_since_last_check(rollup, datetime.now(timezone.utc))
     threads, objectors = review_state(repo, number)
@@ -509,6 +542,7 @@ def pull_request(args):
         paginated(f"repos/{repo}/pulls/{number}/reviews?per_page=100"),
         paginated(f"repos/{repo}/issues/{number}/comments?per_page=100"),
         me,
+        functools.partial(is_trusted, repo),
     )
     foreign = foreign_commits(repo, number, me)
     fix, wait = blockers(pr, checks, settled, threads + others, objectors, foreign)
