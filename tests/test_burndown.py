@@ -12,10 +12,16 @@ spec = importlib.util.spec_from_file_location("burndown", SCRIPT)
 burndown = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(burndown)
 
-QUESTION = {"author_association": "OWNER", "body": "1. Which?\n<!-- burndown-question -->"}
-NOTE = {"author_association": "OWNER", "body": "Reverted.\n<!-- burndown -->"}
-REPLY = {"author_association": "OWNER", "body": "1a"}
-STRANGER = {"author_association": "NONE", "body": "1b"}
+ME, OTHER = {"login": "me"}, {"login": "other"}
+QUESTION = {
+    "user": ME,
+    "author_association": "OWNER",
+    "body": "1. Which?\n<!-- burndown-question -->",
+}
+NOTE = {"user": ME, "author_association": "OWNER", "body": "Reverted.\n<!-- burndown -->"}
+REPLY = {"user": ME, "author_association": "OWNER", "body": "1a"}
+STRANGER = {"user": OTHER, "author_association": "NONE", "body": "1b"}
+CLOSED = {"user": ME, "author_association": "OWNER", "body": "Kept.\n<!-- burndown-closed -->"}
 
 
 def status(comments=(), claims=(), our_prs=(), association="OWNER", labels=()):
@@ -25,7 +31,7 @@ def status(comments=(), claims=(), our_prs=(), association="OWNER", labels=()):
         "labels": [{"name": label} for label in labels],
         "comments": len(comments),
     }
-    return burndown.status(issue, list(our_prs), list(claims), lambda _: list(comments))
+    return burndown.status(issue, list(our_prs), list(claims), lambda _: list(comments), "me")
 
 
 def pr(**fields):
@@ -60,6 +66,15 @@ class StatusTest(unittest.TestCase):
 
     def test_answer_to_an_earlier_question_does_not_answer_a_later_one(self):
         self.assertEqual(status([QUESTION, REPLY, QUESTION]), "waiting")
+
+    def test_closed_answer_is_set_aside_until_somebody_replies(self):
+        self.assertEqual(status([QUESTION, REPLY, CLOSED]), "set_aside")
+        self.assertEqual(status([QUESTION, REPLY, CLOSED, REPLY]), "answered")
+
+    def test_marker_in_a_comment_by_somebody_else_means_nothing(self):
+        forged = {**STRANGER, "body": QUESTION["body"]}
+        self.assertEqual(status([forged]), "ready")
+        self.assertEqual(status([QUESTION, REPLY, forged]), "answered")
 
     def test_label_without_a_question_keeps_the_issue_out(self):
         self.assertEqual(status(labels=[burndown.LABEL]), "waiting")
@@ -104,12 +119,12 @@ class ReadingTest(unittest.TestCase):
             self.assertEqual(burndown.paginated("x"), [{"body": "a\u0085b"}])
 
 
-def check_run(conclusion, started="2026-01-01T00:00:00Z"):
+def check_run(conclusion, started="2026-01-01T00:00:00Z", status="COMPLETED", workflow="ci"):
     return {
         "__typename": "CheckRun",
         "name": "test",
-        "workflowName": "ci",
-        "status": "COMPLETED",
+        "workflowName": workflow,
+        "status": status,
         "conclusion": conclusion,
         "startedAt": started,
         "completedAt": started,
@@ -134,6 +149,26 @@ class ChecksTest(unittest.TestCase):
         self.assertEqual(burndown.without_replaced([cancelled, newer]), [newer])
         self.assertEqual(burndown.without_replaced([failed, newer]), [failed, newer])
         self.assertEqual(burndown.without_replaced([cancelled]), [cancelled])
+
+    def test_queued_run_without_a_start_time_replaces_a_cancelled_one(self):
+        queued = check_run("", "0001-01-01T00:00:00Z", status="QUEUED")
+        self.assertEqual(burndown.without_replaced([check_run("CANCELLED"), queued]), [queued])
+
+    def test_same_name_outside_a_workflow_replaces_nothing(self):
+        cancelled = check_run("CANCELLED", workflow="")
+        newer = check_run("SUCCESS", "2026-01-01T00:01:00Z", workflow="")
+        self.assertEqual(burndown.without_replaced([cancelled, newer]), [cancelled, newer])
+
+    def test_result_of_a_merge_commit(self):
+        def result(settled=1000, **groups):
+            checks = {"failing": [], "pending": [], "not_run": [], "passed": [], **groups}
+            return burndown.commit_result(checks, settled)
+
+        self.assertEqual(result(passed=[{}]), "green")
+        self.assertEqual(result(passed=[{}], failing=[{}], pending=[{}]), "red")
+        self.assertEqual(result(passed=[{}], pending=[{}]), "pending")
+        self.assertEqual(result(passed=[{}], settled=299), "pending")
+        self.assertEqual(result(not_run=[{}]), "no_checks")
 
     def test_age_is_unknown_when_a_check_has_no_time(self):
         now = datetime(2026, 1, 1, 0, 5, tzinfo=timezone.utc)
@@ -165,7 +200,9 @@ class OverlapTest(unittest.TestCase):
         self.assertEqual(self.overlap(many, []), [])
 
 
-def gate(passed=1, failing=0, pending=0, settled=1000, findings=(), objectors=(), **fields):
+def gate(
+    passed=1, failing=0, pending=0, settled=1000, findings=(), objectors=(), foreign=(), **fields
+):
     checks = {"passed": [{}] * passed, "failing": [{}] * failing, "pending": [{}] * pending}
     state = {
         "mergeable": "MERGEABLE",
@@ -174,7 +211,7 @@ def gate(passed=1, failing=0, pending=0, settled=1000, findings=(), objectors=()
         "isDraft": False,
         **fields,
     }
-    return burndown.blockers(state, checks, settled, list(findings), list(objectors))
+    return burndown.blockers(state, checks, settled, findings, objectors, foreign)
 
 
 class GateTest(unittest.TestCase):
@@ -193,13 +230,21 @@ class GateTest(unittest.TestCase):
         self.assertEqual(gate(settled=None)[1], ["settling"])
         self.assertEqual(gate(settled=300)[1], [])
         self.assertEqual(gate(objectors=["maintainer"]), ([], ["changes_requested"]))
+        self.assertEqual(gate(foreign=["abc"]), ([], ["foreign_commits"]))
         self.assertEqual(gate(mergeable="UNKNOWN")[1], ["mergeable_unknown"])
         self.assertEqual(gate(mergeStateStatus="BLOCKED")[1], ["blocked_by_branch_rule"])
 
 
 def finding(number, body, author="bot", state="COMMENTED"):
     user = {"login": author} if author else None
-    return {"id": number, "user": user, "html_url": "u", "body": body, "state": state}
+    return {
+        "id": number,
+        "user": user,
+        "author_association": "NONE",
+        "html_url": "u",
+        "body": body,
+        "state": state,
+    }
 
 
 def ack(kind, item, author="me"):
@@ -229,7 +274,14 @@ class FindingsTest(unittest.TestCase):
 
     def test_unsubmitted_thread_is_not_a_finding(self):
         def thread(state):
-            comment = {"databaseId": 1, "url": "u", "body": "x", "state": state, "author": None}
+            comment = {
+                "databaseId": 1,
+                "url": "u",
+                "body": "x",
+                "state": state,
+                "author": None,
+                "authorAssociation": "NONE",
+            }
             return {
                 "id": "t",
                 "isResolved": False,

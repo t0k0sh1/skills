@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Print the issue queue or one pull request's merge gate as JSON. Read-only.
+"""Print the issue queue, a pull request's merge gate, or a commit's CI as JSON. Read-only.
 
 Usage:
   burndown.py queue --repo OWNER/NAME [--search QUERY] [ISSUE...]
   burndown.py pr --repo OWNER/NAME NUMBER
+  burndown.py commit --repo OWNER/NAME SHA
 
 Run `queue` inside a clone of the repository: branches and worktrees named after
 an issue mark it as in progress, even when there is no pull request yet. Branches
@@ -23,6 +24,7 @@ from pathlib import PurePath
 
 LABEL = "burndown:needs-answer"
 QUESTION_MARKER = "<!-- burndown-question -->"
+CLOSED_MARKER = "<!-- burndown-closed -->"
 OWN_COMMENT = "<!-- burndown"
 OWN_BRANCHES = "burndown/"
 OWN_WORKTREE = "burndown"
@@ -42,12 +44,17 @@ THREADS_QUERY = """
 query($owner: String!, $name: String!, $pr: Int!, $after: String) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $pr) {
-      latestOpinionatedReviews(first: 100) { nodes { state author { login } } }
+      latestOpinionatedReviews(first: 100, writersOnly: true) { nodes { state author { login } } }
       reviewThreads(first: 100, after: $after) {
         pageInfo { hasNextPage endCursor }
         nodes {
           id isResolved path line
-          comments(first: 50) { nodes { databaseId url body state author { login } } }
+          comments(first: 50) {
+            nodes {
+              databaseId url body state authorAssociation
+              author { __typename login }
+            }
+          }
         }
       }
     }
@@ -67,8 +74,8 @@ def gh_json(*args):
     return json.loads(run("gh", *args))
 
 
-def paginated(path):
-    lines = run("gh", "api", "--paginate", path, "--jq", ".[]").split("\n")
+def paginated(path, items=".[]"):
+    lines = run("gh", "api", "--paginate", path, "--jq", items).split("\n")
     return [json.loads(line) for line in lines if line.strip()]
 
 
@@ -76,19 +83,27 @@ def login(user):
     return (user or {}).get("login")
 
 
-def question_state(comments):
-    """Whether our last question on the issue is waiting or answered; None without one.
+def question_state(comments, me):
+    """What our last word on the issue leaves open; None when we have asked nothing.
 
-    Only a comment by someone with access to the repository is an answer.
+    `waiting` for an answer, `answered`, or `set_aside` when nothing is left to
+    do. Only a comment by someone with access to the repository is an answer,
+    and only our own account asks or closes: anyone can write a marker.
     """
-    questions = [i for i, c in enumerate(comments) if QUESTION_MARKER in (c["body"] or "")]
-    if not questions:
+    ours = [
+        i
+        for i, c in enumerate(comments)
+        if login(c["user"]) == me
+        and any(m in (c["body"] or "") for m in (QUESTION_MARKER, CLOSED_MARKER))
+    ]
+    if not ours:
         return None
-    replies = comments[questions[-1] + 1 :]
-    replied = any(
-        c["author_association"] in TRUSTED and OWN_COMMENT not in (c["body"] or "") for c in replies
-    )
-    return "answered" if replied else "waiting"
+    if any(
+        c["author_association"] in TRUSTED and OWN_COMMENT not in (c["body"] or "")
+        for c in comments[ours[-1] + 1 :]
+    ):
+        return "answered"
+    return "set_aside" if CLOSED_MARKER in comments[ours[-1]]["body"] else "waiting"
 
 
 def is_ours(pr, me):
@@ -130,14 +145,14 @@ def claimed_by_branches():
     return claims
 
 
-def status(issue, our_prs, claims, comments_of):
+def status(issue, our_prs, claims, comments_of, me):
     if issue["author_association"] not in TRUSTED:
         return "untrusted_author"
     if our_prs:
         return "our_pr"
     if claims:
         return "in_progress"
-    state = question_state(comments_of(issue["number"])) if issue["comments"] else None
+    state = question_state(comments_of(issue["number"]), me) if issue["comments"] else None
     if state:
         return state
     return "waiting" if LABEL in {label["name"] for label in issue["labels"]} else "ready"
@@ -183,6 +198,7 @@ def queue(args):
                     our_prs,
                     claims,
                     lambda n: paginated(f"repos/{repo}/issues/{n}/comments?per_page=100"),
+                    me,
                 ),
                 "our_prs": our_prs,
                 "claimed_by": claims,
@@ -192,7 +208,8 @@ def queue(args):
             }
         )
     missing = sorted(set(args.issues) - {i["number"] for i in result})
-    return {"issues": result, "not_open": missing}
+    ours = [{k: pr[k] for k in ("number", "title", "headRefName")} for pr in prs if is_ours(pr, me)]
+    return {"issues": result, "not_open": missing, "our_open_prs": ours}
 
 
 def conclusion(item):
@@ -215,18 +232,27 @@ def check_key(item):
 
 
 def without_replaced(rollup):
-    """Drop cancelled runs that a newer run of the same check replaces."""
+    """Drop cancelled runs that a newer run of the same workflow's check replaces.
 
-    def replaced(item):
-        return conclusion(item) in REPLACEABLE and any(
-            check_key(other) == check_key(item)
-            and bucket(other) != "not_run"
-            and conclusion(other) not in REPLACEABLE
-            and (other.get("startedAt") or "") > (item.get("startedAt") or "")
-            for other in rollup
-        )
+    A check without a workflow comes from another app, and its name alone does
+    not show that two results belong together.
+    """
 
-    return [item for item in rollup if not replaced(item)]
+    def replaces(other, item):
+        if check_key(other) != check_key(item) or bucket(other) == "not_run":
+            return False
+        if bucket(other) == "pending":
+            return True
+        newer = (other.get("startedAt") or "") > (item.get("startedAt") or "")
+        return conclusion(other) not in REPLACEABLE and newer
+
+    return [
+        item
+        for item in rollup
+        if conclusion(item) not in REPLACEABLE
+        or not item.get("workflowName")
+        or not any(replaces(other, item) for other in rollup)
+    ]
 
 
 def group_checks(rollup):
@@ -242,7 +268,7 @@ def group_checks(rollup):
 
 
 def finished_at(item):
-    for key in ("completedAt", "startedAt"):
+    for key in ("completedAt", "startedAt", "createdAt"):
         value = item.get(key)
         if value and not value.startswith("0001-"):
             return datetime.fromisoformat(value.replace("Z", "+00:00"))
@@ -288,7 +314,13 @@ def open_threads(threads):
             "line": t["line"],
             "reply_to_comment_id": t["comments"]["nodes"][0]["databaseId"],
             "comments": [
-                {"author": login(c["author"]), "url": c["url"], "body": c["body"]}
+                {
+                    "author": login(c["author"]),
+                    "trusted": c["authorAssociation"] in TRUSTED,
+                    "bot": (c["author"] or {}).get("__typename") == "Bot",
+                    "url": c["url"],
+                    "body": c["body"],
+                }
                 for c in t["comments"]["nodes"]
             ],
         }
@@ -323,7 +355,14 @@ def unanswered(reviews, comments, me):
         if not (login(c["user"]) == me and ACK_RE.search(c["body"] or ""))
     ]
     return [
-        {"ack": ack, "author": login(i["user"]), "url": i["html_url"], "body": i["body"]}
+        {
+            "ack": ack,
+            "author": login(i["user"]),
+            "trusted": i["author_association"] in TRUSTED,
+            "bot": (i["user"] or {}).get("type") == "Bot",
+            "url": i["html_url"],
+            "body": i["body"],
+        }
         for ack, i in items
         if ack not in acked
     ]
@@ -346,8 +385,10 @@ def overlap_with_base(repo, base, head):
     return sorted(ours & theirs)
 
 
-def blockers(pr, checks, settled, findings, objectors):
+def blockers(pr, checks, settled, findings, objectors, foreign):
     fix, wait = [], []
+    if foreign:
+        wait.append("foreign_commits")
     if findings:
         fix.append("open_findings")
     if checks["failing"]:
@@ -375,6 +416,58 @@ def blockers(pr, checks, settled, findings, objectors):
     return fix, wait
 
 
+def foreign_commits(repo, number, me):
+    """Commits that another account made. One without an account is not listed."""
+    return [
+        c["sha"]
+        for c in paginated(f"repos/{repo}/pulls/{number}/commits?per_page=100")
+        if login(c["committer"]) not in (None, me)
+    ]
+
+
+def commit_checks(repo, sha):
+    runs = paginated(f"repos/{repo}/commits/{sha}/check-runs?per_page=100", ".check_runs[]")
+    statuses = paginated(f"repos/{repo}/commits/{sha}/status?per_page=100", ".statuses[]")
+    return [
+        {
+            "__typename": "CheckRun",
+            "name": r["name"],
+            "status": r["status"].upper(),
+            "conclusion": (r["conclusion"] or "").upper(),
+            "startedAt": r["started_at"],
+            "completedAt": r["completed_at"],
+            "detailsUrl": r["details_url"],
+        }
+        for r in runs
+    ] + [
+        {
+            "__typename": "StatusContext",
+            "context": s["context"],
+            "state": s["state"].upper(),
+            "createdAt": s["updated_at"],
+            "targetUrl": s["target_url"],
+        }
+        for s in statuses
+    ]
+
+
+def commit_result(checks, settled):
+    if checks["failing"]:
+        return "red"
+    if checks["pending"]:
+        return "pending"
+    if not checks["passed"]:
+        return "no_checks"
+    return "pending" if settled is None or settled < SETTLE_SECONDS else "green"
+
+
+def commit(args):
+    rollup = commit_checks(args.repo, args.sha)
+    checks = group_checks(rollup)
+    settled = seconds_since_last_check(rollup, datetime.now(timezone.utc))
+    return {"sha": args.sha, "ci": commit_result(checks, settled), "checks": checks}
+
+
 def pull_request(args):
     repo, number = args.repo, args.number
     pr = gh_json(
@@ -398,13 +491,15 @@ def pull_request(args):
         paginated(f"repos/{repo}/issues/{number}/comments?per_page=100"),
         me,
     )
-    fix, wait = blockers(pr, checks, settled, threads + others, objectors)
+    foreign = foreign_commits(repo, number, me)
+    fix, wait = blockers(pr, checks, settled, threads + others, objectors, foreign)
     return {
         "pr": pr,
         "gate": "fix" if fix else "wait" if wait else "ready",
         "fix": fix,
         "wait": wait,
         "changes_requested_by": objectors,
+        "foreign_commits": foreign,
         "base_overlap": overlap_with_base(repo, pr["baseRefName"], pr["headRefOid"]),
         "checks": checks,
         "threads": threads,
@@ -424,6 +519,10 @@ def main():
     pr_parser.add_argument("--repo", required=True)
     pr_parser.add_argument("number", type=int)
     pr_parser.set_defaults(handler=pull_request)
+    commit_parser = commands.add_parser("commit")
+    commit_parser.add_argument("--repo", required=True)
+    commit_parser.add_argument("sha")
+    commit_parser.set_defaults(handler=commit)
     args = parser.parse_args()
     json.dump(args.handler(args), sys.stdout, ensure_ascii=False)
     print()
