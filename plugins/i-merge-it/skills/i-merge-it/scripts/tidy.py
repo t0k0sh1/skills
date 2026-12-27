@@ -3,9 +3,9 @@
 
 Usage: tidy.py [--local]
 
-With --local it only fetches and deletes local branches: it neither switches or
-updates a branch nor changes anything on `origin`. Without it, it refuses to run
-in a linked worktree and changes nothing.
+With --local it pulls the current branch, fast-forward only, and deletes local
+branches: it neither switches branches nor changes anything on a remote. Without
+it, it refuses to run in a linked worktree and changes nothing.
 
 Acts on the repository of the current directory and its `origin` remote without
 asking, and prints what it did as JSON. A branch is deleted only when its work
@@ -312,6 +312,10 @@ def in_linked_worktree():
     return git_dir != common_dir
 
 
+def fast_forward(target):
+    run("git", "merge", "--quiet", "--ff-only", "--no-autostash", "--no-overwrite-ignore", target)
+
+
 def switch_and_update(default, main_ref, result):
     branch = run("git", "branch", "--show-current")
     if not branch:
@@ -325,7 +329,32 @@ def switch_and_update(default, main_ref, result):
             run(*switch, default)
         else:
             run(*switch, "--track", "-c", default, f"origin/{default}")
-    run("git", "merge", "--quiet", "--ff-only", "--no-overwrite-ignore", main_ref)
+    fast_forward(main_ref)
+
+
+def pull(default, result):
+    """Fast-forward the current branch to its upstream, if it has one that still exists."""
+    branch = run("git", "branch", "--show-current")
+    remote, ref = (
+        execute("git", "config", f"branch.{branch}.{key}").stdout.strip()
+        for key in ("remote", "merge")
+    )
+    if not (branch and remote and ref):
+        result["pulled"] = "nothing: no upstream branch"
+        return
+    if ref == f"refs/heads/{default}" and branch != default and has_own_work(branch):
+        # Moved onto the default branch, it would no longer be recognized as its merged PR's.
+        result["pulled"] = f"nothing: {branch} has its own commits and its upstream is {default}"
+        return
+    if execute("git", "ls-remote", "--exit-code", remote, ref).returncode == 2:
+        result["pulled"] = "nothing: the upstream branch is gone"
+        return
+    before = run("git", "rev-parse", "--short", "HEAD")
+    # The upstream may be a URL, which has no remote-tracking branch, so use FETCH_HEAD.
+    run("git", "fetch", "--quiet", remote, ref)
+    fast_forward("FETCH_HEAD")
+    after = run("git", "rev-parse", "--short", "HEAD")
+    result["pulled"] = "already up to date" if before == after else f"{before}..{after}"
 
 
 def delete_remote(rows, result):
@@ -387,7 +416,12 @@ def split(where, verdicts, result):
 def tidy(github, default, local_only, result):
     main_ref = f"refs/remotes/origin/{default}"
     main_oid = run("git", "rev-parse", main_ref)
-    if not local_only:
+    if local_only:
+        try:
+            pull(default, result)
+        except CommandError as error:
+            result["problems"].append(f"could not pull the current branch: {error}")
+    else:
         try:
             switch_and_update(default, main_ref, result)
         except CommandError as error:
@@ -438,7 +472,7 @@ def main():
     parser.add_argument(
         "--local",
         action="store_true",
-        help="only delete local branches; leave origin and the checkout alone",
+        help="pull the current branch and delete only local branches; leave origin alone",
     )
     local_only = parser.parse_args().local
     try:
