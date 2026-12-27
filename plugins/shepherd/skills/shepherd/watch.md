@@ -10,7 +10,7 @@ The loop prompt lists one or more PRs. Steps 1 and 3 to 7 apply to each of them,
 - **Restack:** whenever a parent's branch gets new commits or is rebased, update each PR stacked on it in the same pass, from the bottom up: note the parent's old head SHA before changing it, run `git rebase --onto <parent branch> <parent's old head SHA> <child branch>`, run the project's checks for the touched paths, then push with the lease as in step 5.
 - **Parent merged:** if the child's base is still the parent's branch, run `gh pr edit <child> --repo <owner>/<repo> --base <parent's base>`. Then `git rebase --onto origin/<parent's base> <merged parent's pr.headRefOid> <child branch>` and push with the lease.
 - **Closing PR** (the one whose body says `Closes #<issue>`, see **Issue links** in `SKILL.md`): GitHub ignores the keyword while the base is not the default branch. After the base becomes the default branch, check that `gh pr view <number> --repo <owner>/<repo> --json closingIssuesReferences` lists the issue; if it does not, tell the user that the issue has to be closed by hand after the merge.
-- **Closing PR merged before the others:** if another listed PR for the same issue is still open, change `Part of #<issue>` to `Closes #<issue>` in the body of the one that merges last, reopen the issue with `gh issue reopen`, and tell the user.
+- **Closing PR merged before the others:** if another listed PR for the same issue is still open, change `Part of #<issue>` to `Closes #<issue>` in the body of the one that merges last, retitle the open PRs as in **Issue links**, reopen the issue with `gh issue reopen`, and tell the user.
 - **Closing PR closed without merging:** ask the user whether the issue is still to be resolved, and by which PR.
 - **Parent closed without merging:** ask the user what to do with the PRs stacked on it.
 
@@ -42,4 +42,5 @@ Write each body to a file in the scratchpad first. Convert it with `jq -Rs '{bod
 - Reply to a thread: `gh api --method POST repos/<owner>/<repo>/pulls/<number>/comments/<reply_to_comment_id>/replies --input payload.json`
 - Resolve a thread: `gh api graphql -f query='mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thread { isResolved } } }' -f id=<thread_id>`
 - Post a PR comment: `gh api --method POST repos/<owner>/<repo>/issues/<number>/comments --input payload.json`
+- Retitle a PR: change only the tags. Others may have edited the title, so never put it in a shell command: read it with `gh pr view <number> --repo <owner>/<repo> --json title`, write the new one to `title.txt` with the file-writing tool, then run `jq -Rs '{title: rtrimstr("\n")}' title.txt > payload.json` and `gh api --method PATCH repos/<owner>/<repo>/pulls/<number> --input payload.json`.
 - Open an issue: `gh issue create --repo <owner>/<repo> --title <title> --body-file body.md`. The body states the finding, links the PR and the source comment, and says why it is out of the PR's scope.
