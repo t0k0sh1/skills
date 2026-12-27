@@ -251,7 +251,77 @@ class TidyTest(unittest.TestCase):
         self.assert_branches(local=["squashed"], remote=["squashed"])
         self.assertIn("GitHub could not be read", result["problems"][0])
 
-    def test_local_leaves_origin_and_the_checkout_alone(self):
+    def test_local_pulls_the_current_branch_first(self):
+        self.push_branch("done")
+        self.merge("done", "squash")
+        self.git(self.work, "switch", "--quiet", "main")
+        before = self.git(self.work, "rev-parse", "--short", "main")
+        result = self.tidy("--local")
+        self.assertEqual(result["problems"], [])
+        self.assert_branches(local=[], remote=["done"])
+        self.assertEqual(
+            self.git(self.work, "rev-parse", "main"), self.git(self.origin, "rev-parse", "main")
+        )
+        after = self.git(self.work, "rev-parse", "--short", "main")
+        self.assertEqual(result["pulled"], f"{before}..{after}")
+        self.assertEqual(self.tidy("--local")["pulled"], "already up to date")
+
+    def test_local_reports_a_diverged_branch_and_still_deletes(self):
+        self.push_branch("done")
+        self.merge("done", "squash")
+        self.git(self.work, "switch", "--quiet", "main")
+        self.commit(self.work, "unpushed")
+        main = self.git(self.work, "rev-parse", "main")
+        result = self.tidy("--local")
+        self.assertIn("could not pull the current branch", result["problems"][0])
+        self.assertEqual(self.git(self.work, "rev-parse", "main"), main)
+        self.assert_branches(local=[], remote=["done"])
+
+    def test_local_skips_the_pull_when_the_upstream_is_gone(self):
+        self.push_branch("done")
+        self.merge("done", "squash")
+        self.git(self.server, "push", "--quiet", "origin", ":done")
+        result = self.tidy("--local")
+        self.assertEqual(result["problems"], [])
+        self.assertEqual(result["pulled"], "nothing: the upstream branch is gone")
+
+    def test_local_pulls_a_branch_whose_upstream_is_a_url(self):
+        self.push_branch("fork")
+        url = self.git(self.work, "remote", "get-url", "origin")
+        self.git(self.work, "config", "branch.fork.remote", url)
+        self.git(self.server, "fetch", "--quiet", "origin")
+        self.git(self.server, "switch", "--quiet", "fork")
+        self.commit(self.server, "more")
+        self.git(self.server, "push", "--quiet", "origin", "fork")
+        self.assertEqual(self.tidy("--local")["problems"], [])
+        self.assertEqual(
+            self.git(self.work, "rev-parse", "fork"), self.git(self.server, "rev-parse", "fork")
+        )
+
+    def test_never_stashes_uncommitted_changes(self):
+        self.git(self.work, "config", "merge.autoStash", "true")
+        (self.server / "initial").write_text("theirs")
+        self.git(self.server, "commit", "--quiet", "-am", "theirs")
+        self.git(self.server, "push", "--quiet", "origin", "HEAD:main")
+        (self.work / "initial").write_text("mine")
+        for args in ((), ("--local",)):
+            with self.subTest(args):
+                self.assertEqual(len(self.tidy(*args)["problems"]), 1)
+                self.assertEqual((self.work / "initial").read_text(), "mine")
+
+    def test_local_does_not_move_a_merged_branch_onto_the_default_branch(self):
+        self.push_branch("done")
+        self.git(self.work, "branch", "--quiet", "--set-upstream-to=origin/main")
+        self.merge("done", "merge")
+        tip = self.git(self.work, "rev-parse", "done")
+        result = self.tidy("--local")
+        self.assertIn("its upstream is main", result["pulled"])
+        self.assertEqual(self.git(self.work, "rev-parse", "done"), tip)
+        self.git(self.work, "switch", "--quiet", "main")
+        self.tidy("--local")
+        self.assert_branches(local=[], remote=["done"])
+
+    def test_local_leaves_origin_and_other_branches_alone(self):
         for name in ("done", "current"):
             self.push_branch(name, "main")
             self.merge(name, "squash")
