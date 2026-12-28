@@ -1,7 +1,7 @@
 {
   "name": "burndown",
   "description": "/burndown:burndown works through a repository's open bug issues unattended, on a self-paced /loop. It fixes each bug whose correct behavior is already settled, one worker subagent per issue, opens a PR, and squash-merges it into the default branch once every finding is closed and CI is green. When an issue needs a decision, it leaves numbered questions on the issue, labels it, and goes on; answered issues are picked up on the next run. Stops when the queue is empty, or on /burndown:burndown off.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": {
     "name": "t0k0sh1",
     "email": "takashi.yamashina@gmail.com"
