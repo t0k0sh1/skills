@@ -6,7 +6,7 @@ Run this once per wake-up, and whenever the worker finishes. Read the approval a
 
 The run file is the memory of the run, because the conversation may be summarized and the session may end at any point. Read it at the start of the pass and write every change to it at once. When it disagrees with GitHub, GitHub is right.
 
-- `State` (`running` or `stopped`), `Owner`, merge method, start time, time of the last pass, scope
+- `State` (`running`, `draining`, or `stopped`), `Owner`, merge method, start time, time of the last pass, scope
 - `Queue`: issue numbers in order
 - `Worker`: the task, its agent ID, and its start time; or none
 - `Open PRs`: number, issue, branch, head SHA that the run pushed, agent ID of its worker, critical areas, rounds, what it waits for and since when
@@ -14,6 +14,8 @@ The run file is the memory of the run, because the conversation may be summarize
 - `Skipped`: issue, reason, link to the comment
 - `Private`: possible vulnerabilities found on the way
 - `Failures in a row`
+
+**Draining.** While `State` is `draining`, the run starts no issue from the queue and does not look for new ones. An issue that a step puts back in the queue stays there for the next run. Everything else goes on as usual: the running worker finishes, open PRs are fixed, rebased, and merged, and a merge that turns the default branch red is reverted. The other cases under **End** still end it, with work unfinished.
 
 **Owner.** Before each pass, before starting a worker, and before a merge, compare `Owner` with the token in the loop prompt. If they differ, another session has taken the run over: call `ScheduleWakeup` with `stop: true`, change nothing, and say so.
 
@@ -37,11 +39,11 @@ The run file is the memory of the run, because the conversation may be summarize
    - `not_ours`: take it off the list and never touch it.
 
    When `foreign_commits` is not empty, or the head SHA differs from the recorded one, somebody else pushed: the PR waits for a person, whatever its gate says. For a PR of an earlier session without a recorded SHA, record the current one if `foreign_commits` is empty. A PR whose body says `Reviews pending` is a draft of our own: run those reviews (**Starting a worker**), then mark it ready.
-4. **New issues.** When the scope is every open issue, and no worker is running, run `burndown.py queue --repo <owner>/<repo> --added-since <start time>`. Put `ready` ones that are in none of the lists in the queue, in the order that step 6 of **Start** in `SKILL.md` gives. It leaves out the issues that this run filed itself: they wait for the next run, so that a run which keeps finding defects still ends.
+4. **New issues.** When the scope is every open issue, the run is not draining, and no worker is running, run `burndown.py queue --repo <owner>/<repo> --added-since <start time>`. Put `ready` ones that are in none of the lists in the queue, in the order that step 6 of **Start** in `SKILL.md` gives. It leaves out the issues that this run filed itself: they wait for the next run, so that a run which keeps finding defects still ends.
 5. **Worker.** There is one worktree, so at most one worker runs at a time. Stop one that has run for four hours with `TaskStop`, and treat it as `failed`. If none is running, start the first task that applies:
    - a revert;
    - an open PR that does not wait for a person and has the gate `fix`, or is `ready` but needs a rebase (**Merge**, step 2). Continue the worker that made it with `SendMessage`, or start a new one. A round that only rebased, or only acknowledged comments without a valid finding, does not count. After three other rounds, give up on the PR: close it, keep its branch, and ask on the issue with what was tried. After ten rounds of any kind, it waits for a person;
-   - the next issue in the queue, if fewer than three PRs are open, those that wait for a person included, and none of its `paths` is a source file that one of them changes. If the first issue collides, take the next one that does not. Run `burndown.py queue` for that issue again first, and pass over it unless it is still `ready` or `answered`.
+   - unless the run is draining, the next issue in the queue, if fewer than three PRs are open, those that wait for a person included, and none of its `paths` is a source file that one of them changes. If the first issue collides, take the next one that does not. Run `burndown.py queue` for that issue again first, and pass over it unless it is still `ready` or `answered`.
 6. **Next wake-up.** If the run is over, go to **End**. Otherwise call `ScheduleWakeup` with the same loop prompt: 270 seconds when a check is pending or settling, and 1800 seconds otherwise. The end of a worker wakes the session by itself.
 
 ## Starting a worker
@@ -71,6 +73,7 @@ When it finishes, check its result before recording it:
 The run is over in one of these cases:
 
 - **Nothing can go on:** no worker is running, no open PR is left that does not wait for a person, every entry in `Merged` is `green` or `reverted`, and no issue in the queue can be started. Before you accept this, run `burndown.py queue` for the scope once more, and go on if it shows an `answered` or `ready` issue that can be started and that this run has not handled since. Do not count issues with `filed_by_burndown` that were created after the start time. When the scope is numbers or a query, do not count any issue created after it.
+- **Drained:** the run is draining, no worker is running, no open PR is left that does not wait for a person or, when merges are denied, for its merge, and every entry in `Merged` is `green` or `reverted`. The issues still in the queue are not started.
 - **Merges are denied**, and the limit of three open PRs is reached.
 - **Three failures in a row**, or one of the stops in step 2 of **Pass**. Stop a running worker first. These end the run even when issues could be started.
 
