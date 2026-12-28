@@ -1,6 +1,7 @@
 """Test the decisions of burndown.py: which issues it takes and when a PR may be merged."""
 
 import importlib.util
+import math
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
@@ -86,6 +87,40 @@ class StatusTest(unittest.TestCase):
 
     def test_label_without_a_question_keeps_the_issue_out(self):
         self.assertEqual(status(labels=[burndown.LABEL]), "waiting")
+
+
+class RangeTest(unittest.TestCase):
+    def test_argument_names_one_issue_or_a_range(self):
+        args = burndown.arguments(["queue", "--repo", "o/r", "7", "2661-", "-12", "20-30"])
+        self.assertEqual(args.issues, [(7, 7), (2661, math.inf), (0, 12), (20, 30)])
+
+    def test_argument_that_names_no_issue_is_refused(self):
+        for value in ("-", "", "30-20", "1.5", "bug", "7-x"):
+            with self.subTest(value), mock.patch("sys.stderr"), self.assertRaises(SystemExit):
+                burndown.arguments(["queue", "--repo", "o/r", value])
+
+    def test_queue_holds_the_open_issues_in_a_range(self):
+        def queued(*values):
+            issues = [
+                {"number": n, "title": "", "created_at": "", "user": ME, "body": "", "labels": [],
+                 "assignees": []}
+                for n in (5, 7, 9, 12)
+            ]  # fmt: skip
+            answers = {"pr": [], "api": ME}
+            with (
+                mock.patch.object(burndown, "paginated", return_value=issues),
+                mock.patch.object(burndown, "gh_json", side_effect=lambda *a: answers[a[0]]),
+                mock.patch.object(burndown, "claimed_by_branches", return_value={}),
+                mock.patch.object(burndown, "status", return_value="ready"),
+            ):
+                result = burndown.queue(burndown.arguments(["queue", "--repo", "o/r", *values]))
+            return [i["number"] for i in result["issues"]], result["not_open"]
+
+        self.assertEqual(queued("7-"), ([7, 9, 12], []))
+        self.assertEqual(queued("-7"), ([5, 7], []))
+        self.assertEqual(queued("6-9", "12", "13"), ([7, 9, 12], [13]))
+        self.assertEqual(queued("20-"), ([], []))
+        self.assertEqual(queued(), ([5, 7, 9, 12], []))
 
 
 class AddedIssuesTest(unittest.TestCase):

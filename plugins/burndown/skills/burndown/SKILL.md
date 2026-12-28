@@ -1,7 +1,7 @@
 ---
 name: burndown
 description: Works through a repository's open bug issues unattended, on a self-paced /loop. Fixes each bug whose correct behavior is already settled, opens a PR, and merges it into the default branch once every finding is closed and CI is green. When an issue needs a decision, it leaves the questions on the issue and goes on to the next one. Use for /burndown:burndown.
-argument-hint: "[issue-number... | search query | status | off | resume]"
+argument-hint: "[issue-number-or-range... | search query | status | off | resume]"
 disable-model-invocation: true
 ---
 
@@ -28,7 +28,7 @@ For the issues in the queue, and for this run only: commits, pushes, PRs, replie
 ## Arguments
 
 - **Nothing:** every open issue is in the queue, and issues that people open while the run is going join it.
-- **Numbers or a GitHub search query** (`label:bug`): only those issues, and none that are opened later. Pass a query as `--search=<query>`.
+- **Numbers, ranges of numbers, or a GitHub search query** (`label:bug`): only those issues, and none that are opened later. `2661-` is every open issue from #2661 up, `-2661` every one up to #2661, `2661-2700` those between; pass a range to `burndown.py queue` as it is written. Pass a query as `--search=<query>`.
 - **`status`:** read the run file and `burndown.py queue`, give the report described in `run.md`, and change nothing.
 - **`off`:** if a burndown loop is running in this session, call `ScheduleWakeup` with `stop: true`, stop the worker, set `State` to `stopped` and `Worker` to none in the run file, and give the report. Leave the worktree and the open PRs as they are, and say how to resume. If no burndown loop is running here, say so and stop nothing.
 - **`resume`:** start even though the run file says that another session may still own the run. The user says with this that the other session is gone.
@@ -43,12 +43,12 @@ For the issues in the queue, and for this run only: commits, pushes, PRs, replie
 3. The run file is `<git common dir>/burndown/run.md` (`git rev-parse --path-format=absolute --git-common-dir`). If it says `running` with a last pass less than two hours old, and the argument is not `resume`, another session may own it: tell the user, name `resume`, and stop. Otherwise take it over: write a new random `Owner` token, which stops an older session and its worker at their next step, set `Worker` to none, and keep the lists. The scope is what the arguments say; `resume` keeps the scope and the start time in the file; any other start writes a new start time (UTC, like `2026-01-31T09:00:00Z`).
 4. Create the worktree if it is missing: `git worktree add --detach <main checkout>/.claude/worktrees/burndown origin/<default branch>`, after a fetch. If `.claude/worktrees/` is not ignored, add it to `<git common dir>/info/exclude`.
 5. Create the label if it is missing: `gh label create burndown:needs-answer --description "Skipped by burndown until the questions are answered"`.
-6. Run `python3 <scripts>/burndown.py queue --repo <owner>/<repo> [--search=<query>] [<number>...]` from the clone. Order the issues that are `ready` or `answered`:
+6. Run `python3 <scripts>/burndown.py queue --repo <owner>/<repo> [--search=<query>] [<number or range>...]` from the clone. Order the issues that are `ready` or `answered`:
    - answered ones first, because the user has spent time on them;
    - then by the severity or priority that their labels or text state;
    - then issues in the same files next to each other, the one that others build on first.
 
-   Leave out `waiting` and `set_aside`, and the issues that the run file lists as `not_a_bug` unless their number is an argument. `in_progress` means that somebody else has a PR, a branch, or a worktree with the issue's number: leave it out, and show `claimed_by` in the report, because a branch name can be a coincidence.
+   Leave out `waiting` and `set_aside`, and the issues that the run file lists as `not_a_bug` unless their number is an argument by itself, not only inside a range. `in_progress` means that somebody else has a PR, a branch, or a worktree with the issue's number: leave it out, and show `claimed_by` in the report, because a branch name can be a coincidence.
 
    `our_open_prs` are PRs of earlier sessions. Put those for issues in scope in `Open PRs`, and every `burndown/revert-*` one. The others are not part of this run: only list them in the report.
 7. Write the run file with the fields that `run.md` lists.

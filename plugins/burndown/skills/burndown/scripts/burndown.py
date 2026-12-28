@@ -3,6 +3,8 @@
 
 Usage:
   burndown.py queue --repo OWNER/NAME [--search QUERY] [--added-since TIME] [ISSUE...]
+
+ISSUE is a number, or a range of numbers: `7-` from #7 up, `-7` up to #7, `3-7`.
   burndown.py pr --repo OWNER/NAME NUMBER
   burndown.py commit --repo OWNER/NAME SHA
 
@@ -17,6 +19,7 @@ import argparse
 import functools
 import hashlib
 import json
+import math
 import re
 import subprocess
 import sys
@@ -82,6 +85,23 @@ def paginated(path, items=".[]"):
 
 def parse_time(value):
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def issue_range(value):
+    """The lowest and highest issue number that an argument names."""
+    match = re.fullmatch(r"(\d+)|(\d+)-|-(\d+)|(\d+)-(\d+)", value)
+    if not match:
+        raise ValueError(value)
+    one, from_, up_to, low, high = match.groups()
+    if one:
+        return int(one), int(one)
+    if from_:
+        return int(from_), math.inf
+    if up_to:
+        return 0, int(up_to)
+    if int(low) > int(high):
+        raise ValueError(value)
+    return int(low), int(high)
 
 
 def login(user):
@@ -196,7 +216,8 @@ def queue(args):
     repo = args.repo
     issues = paginated(f"repos/{repo}/issues?state=open&per_page=100")
     issues = [i for i in issues if "pull_request" not in i]
-    wanted = set(args.issues)
+    named = {low for low, high in args.issues if low == high}
+    wanted = set(named)
     if args.search:
         found = gh_json(
             "issue", "list", "--repo", repo, "--state", "open",
@@ -217,7 +238,8 @@ def queue(args):
     result = []
     for issue in issues:
         number = issue["number"]
-        if limited and number not in wanted:
+        in_range = any(low <= number <= high for low, high in args.issues)
+        if limited and number not in wanted and not in_range:
             continue
         issue_prs = by_pr.get(number, [])
         our_prs = [pr["number"] for pr in issue_prs if is_ours(pr, me)]
@@ -245,7 +267,7 @@ def queue(args):
                 "paths": sorted(set(PATH_RE.findall(body.split("<details>")[0]))),
             }
         )
-    missing = sorted(set(args.issues) - {i["number"] for i in result})
+    missing = sorted(named - {i["number"] for i in result})
     ours = [{k: pr[k] for k in ("number", "title", "headRefName")} for pr in prs if is_ours(pr, me)]
     return {"issues": result, "not_open": missing, "our_open_prs": ours}
 
@@ -560,14 +582,14 @@ def pull_request(args):
     }
 
 
-def main():
+def arguments(argv=None):
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(required=True)
     queue_parser = commands.add_parser("queue")
     queue_parser.add_argument("--repo", required=True)
     queue_parser.add_argument("--search")
     queue_parser.add_argument("--added-since", type=parse_time, metavar="TIME")
-    queue_parser.add_argument("issues", type=int, nargs="*")
+    queue_parser.add_argument("issues", type=issue_range, nargs="*", metavar="ISSUE")
     queue_parser.set_defaults(handler=queue)
     pr_parser = commands.add_parser("pr")
     pr_parser.add_argument("--repo", required=True)
@@ -577,7 +599,11 @@ def main():
     commit_parser.add_argument("--repo", required=True)
     commit_parser.add_argument("sha")
     commit_parser.set_defaults(handler=commit)
-    args = parser.parse_args()
+    return parser.parse_args(argv)
+
+
+def main():
+    args = arguments()
     json.dump(args.handler(args), sys.stdout, ensure_ascii=False)
     print()
 
