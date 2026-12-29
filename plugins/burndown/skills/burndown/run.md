@@ -9,7 +9,7 @@ The run file is the memory of the run, because the conversation may be summarize
 - `State` (`running`, `draining`, or `stopped`), `Owner`, merge method, start time, time of the last pass, scope
 - `Queue`: issue numbers in order
 - `Worker`: the task, its agent ID, and its start time; or a review in the session, with the PR and its start time; or none
-- `Open PRs`: number, issue, branch, head SHA that the run pushed, agent ID of its worker, critical areas, rounds, what it waits for and since when
+- `Open PRs`: number, issue, branch, head SHA that the run pushed, agent ID of its worker, critical areas, rounds, open findings of a review in the session, what it waits for and since when
 - `Merged`: PR, issue, merge commit, critical areas, and its state: `pending`, `green`, `red`, or `reverted`
 - `Skipped`: issue, reason, link to the comment
 - `Filed`: issues that the run opened, with the link to the question where one was asked
@@ -35,15 +35,16 @@ The run file is the memory of the run, because the conversation may be summarize
 3. **Open PRs.** Act on the `gate` of each:
    - `ready`: **Merge**. At most one per pass.
    - `fix`: a worker task.
-   - `wait`: leave it. It **waits for a person** when `wait` holds `draft`, `approval_required`, or `changes_requested`, when `no_checks` or `blocked_by_branch_rule` has lasted 15 minutes, or when anything else has lasted two hours.
+   - `wait`: leave it. It **waits for a person** when `wait` holds `draft` (but not for a draft of our own that is `unreviewed` and says `Reviews pending`), `approval_required`, or `changes_requested`, when `no_checks` or `blocked_by_branch_rule` has lasted 15 minutes, or when anything else but `unreviewed` has lasted two hours.
    - `closed`: unless this run closed it, somebody decided against it. Move the issue to `Skipped`, and comment on it that a reply there takes it up again, ending with `<!-- burndown-closed -->`, so that no later run repeats the change.
    - `not_ours`: take it off the list and never touch it.
 
-   When `foreign_commits` is not empty, or the head SHA differs from the recorded one, somebody else pushed: the PR waits for a person, whatever its gate says. For a PR of an earlier session without a recorded SHA, record the current one if `foreign_commits` is empty. `unreviewed` in `wait` means that no review is recorded for the present head, also on a PR of an earlier version that kept no record. When no worker is running and nothing else makes the PR wait for a person, review it as **Reviewing in the session** says. By itself it never makes a PR wait for a person, however long it lasts; a review that cannot run does, and `Open PRs` records that, so that no later pass tries again.
+   When `foreign_commits` is not empty, or the head SHA differs from the recorded one, somebody else pushed: the PR waits for a person, whatever its gate says. For a PR of an earlier session without a recorded SHA, record the current one if `foreign_commits` is empty. `unreviewed` in `wait` means that no review is recorded for the present head, also on a PR of an earlier version that kept no record. It is a task for step 5, not a reason to wait for a person.
 4. **New issues.** When the scope is every open issue, the run is not draining, and no worker is running, run `burndown.py queue --repo <owner>/<repo> --added-since <start time>`. Put `ready` ones that are in none of the lists in the queue, in the order that step 6 of **Start** in `SKILL.md` gives. It leaves out the issues that this run filed itself: they wait for the next run, so that a run which keeps finding defects still ends.
-5. **Worker.** There is one worktree, so at most one worker runs at a time. Stop one that has run for four hours with `TaskStop`, and treat it as `failed`. If none is running, start the first task that applies:
+5. **Worker.** There is one worktree, so at most one worker runs at a time. A review in the session holds the worktree in the same way. Stop a worker that has run for four hours with `TaskStop`, and treat it as `failed`. Give up on a review after one hour, as **Reviewing in the session** says. If none is running, start the first task that applies:
    - a revert;
-   - an open PR that does not wait for a person and has the gate `fix`, or is `ready` but needs a rebase (**Merge**, step 2). Continue the worker that made it with `SendMessage`, or start a new one. A round that only rebased, or only acknowledged comments without a valid finding, does not count. After three other rounds, give up on the PR: close it, keep its branch, and ask on the issue with what was tried. After ten rounds of any kind, it waits for a person;
+   - an open PR that does not wait for a person and has the gate `fix`, has open findings of a review in the session, or is `ready` but needs a rebase (**Merge**, step 2). Continue the worker that made it with `SendMessage`, or start a new one. A round that only rebased, or only acknowledged comments without a valid finding, does not count. After three other rounds, give up on the PR: close it, keep its branch, and ask on the issue with what was tried. After ten rounds of any kind, it waits for a person;
+   - an open PR that is `unreviewed` and waits for a person for no other reason than `approval_required`: **Reviewing in the session**;
    - unless the run is draining, the next issue in the queue, if fewer than three PRs are open, those that wait for a person included, and none of its `paths` is a source file that one of them changes. If the first issue collides, take the next one that does not. Run `burndown.py queue` for that issue again first, and pass over it unless it is still `ready` or `answered`.
 6. **Next wake-up.** If the run is over, go to **End**. Otherwise call `ScheduleWakeup` with the same loop prompt: 270 seconds when a check is pending or settling, and 1800 seconds otherwise. The end of a worker wakes the session by itself.
 
@@ -53,7 +54,7 @@ Run `cd <worktree>` first, as a command of its own, and check with `pwd` that it
 
 When it finishes, check its result before recording it:
 
-- **pr:** the PR exists, and the result has the reproduction failing before the change and passing after it, and says what became of each review. A review that saw no changed files did not run, and neither did one that the worker replaced by reading the diff itself. If something is missing, send the worker back. If a review could not run or did not see the final code, the body says `Reviews pending` and has no `burndown-reviewed` marker for the head: go on with **Reviewing in the session**.
+- **pr:** the PR exists, and the result has the reproduction failing before the change and passing after it, and says what became of each review. A review that saw no changed files did not run, and neither did one that the worker replaced by reading the diff itself. If something is missing, send the worker back. If a review could not run or did not see the final code, the body says `Reviews pending` and has no `burndown-reviewed` marker for the head: step 5 of **Pass** takes it up.
 - **skipped:** the question and the label are on the issue.
 - **not_a_bug**, **fixed_already**: record it.
 - **waiting:** the PR waits for a person.
@@ -64,14 +65,15 @@ Whatever the result, record the issues that the worker opened in `Filed`.
 
 ## Reviewing in the session
 
-For a PR of this run that is `unreviewed`, while no worker is running:
+This is for a PR of this run that is `unreviewed`. Step 5 of **Pass** starts it.
 
-1. Record the review in `Worker`, and start no worker until every review has returned: a worker would switch the worktree to another branch. Clear the worktree as in step 2 of **Issue** in `worker.md`, and if the local branch has commits that `origin` does not have, keep them on a `burndown/leftover-<UTC time>` branch. Then run `git fetch origin` and `git switch -C <branch> origin/<branch>`, and check that `git rev-parse HEAD` is the recorded head SHA. A local branch can be older than the PR.
-2. Run the reviews that `Reviews pending` names. Without that line, run `code-review`, and `security-review` when step 1 of **Publish** in `worker.md` asks for it. Use `code-review` with `high origin/<default branch>...<branch>`; `security-review` reads the worktree that the session is in.
-3. Set `Worker` to none when the reviews have returned. Give valid findings about the change to a worker, in its prompt. This counts as a round under step 5 of **Pass**, with its limits.
-4. When none is open and the head on GitHub is still the one you reviewed, remove `Reviews pending` from the body, end it with `<!-- burndown-reviewed <full head SHA> -->`, and mark the PR ready if it is a draft of an earlier version.
+1. Record the review in `Worker`: no worker may start before it ends, because it would switch the worktree to another branch. Check with `pwd` that the session is in the worktree.
+2. Clear the worktree as in step 2 of **Issue** in `worker.md`, and if the local branch has commits that `origin` does not have, keep them on a `burndown/leftover-<UTC time>` branch. Run `git fetch origin` and `git switch -C <branch> origin/<branch>`, because a local branch can be older than the PR, and check that `git rev-parse HEAD` is the recorded head SHA.
+3. Run the reviews that `Reviews pending` names. Without that line, run `code-review`, and `security-review` when step 1 of **Publish** in `worker.md` asks for it. Use `code-review` with `high origin/<default branch>...<branch>`; `security-review` reads the worktree.
+4. When all have returned, compare `Owner` again, and check that `git rev-parse HEAD` in the worktree and the head on GitHub are still the SHA you reviewed. If one is not, the reviews do not count. A review that saw no changed files did not run.
+5. Record valid findings about the change under the PR in `Open PRs`; a worker gets them in its prompt. This counts as a round under step 5 of **Pass**, with its limits, and the findings are deleted when the worker has pushed. Without findings, remove `Reviews pending` from the body, end it with `<!-- burndown-reviewed <full head SHA> -->`, and mark the PR ready if it is a draft.
 
-If you cannot run a review either, the PR waits for a person: say so in `Open PRs`.
+However this ends, set `Worker` to none. If a review cannot run or has not returned after an hour, record in `Open PRs` that the PR waits for a person because of it. That is not a failure of the issue: it does not go back to the queue, and `Failures in a row` stays as it is.
 
 ## Merge
 
