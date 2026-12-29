@@ -49,11 +49,11 @@ The run file is the memory of the run, because the conversation may be summarize
 
 ## Starting a worker
 
-Use the Agent tool with `general-purpose`, in the background, without a `model`, so that it runs on the session's model. One fresh agent per issue keeps the issues out of each other's context. The prompt gives: the absolute path of `worker.md` to read first, the repository, the default branch, the worktree, the run file and the `Owner` token, and the task (fix issue N, address the blockers of PR N, or revert PR N with its merge commit and merge method). For a PR, tell it to run `burndown.py pr` itself instead of pasting findings.
+Run `cd <worktree>` first, as a command of its own. A worker starts in the directory that this session is in, and the review skills read the diff from there: `security-review` takes no range, so that a worker started in the main checkout gets an empty diff. Then use the Agent tool with `general-purpose`, in the background, without a `model`, so that it runs on the session's model. One fresh agent per issue keeps the issues out of each other's context. The prompt gives: the absolute path of `worker.md` to read first, the repository, the default branch, the worktree, the run file and the `Owner` token, and the task (fix issue N, address the blockers of PR N, or revert PR N with its merge commit and merge method). For a PR, tell it to run `burndown.py pr` itself instead of pasting findings.
 
 When it finishes, check its result before recording it:
 
-- **pr:** the PR exists, and the result has the reproduction failing before the change and passing after it, and says what became of each review. A `code-review` that saw no changed files did not run. If something is missing, send the worker back. If a review could not run or did not see the final code, the PR is a draft that says `Reviews pending`. Run that skill yourself while no worker is running: `code-review` with `high origin/<base>...<branch>`, or `security-review` in the worktree with the branch checked out. Give valid findings to a worker, and when none is open, remove `Reviews pending` from the body and mark the PR ready. If you cannot run it either, the PR waits for a person.
+- **pr:** the PR exists, and the result has the reproduction failing before the change and passing after it, and says what became of each review. A review that saw no changed files did not run, and neither did one that the worker replaced by reading the diff itself. If something is missing, send the worker back. If a review could not run or did not see the final code, the PR is a draft that says `Reviews pending`. Run that skill yourself while no worker is running: `code-review` with `high origin/<base>...<branch>`, or `security-review` in the worktree with the branch checked out. Give valid findings to a worker, and when none is open, remove `Reviews pending` from the body and mark the PR ready. If you cannot run it either, the PR waits for a person.
 - **skipped:** the question and the label are on the issue.
 - **not_a_bug**, **fixed_already**: record it.
 - **waiting:** the PR waits for a person.
@@ -80,7 +80,7 @@ The run is over in one of these cases:
 - **Merges are denied**, and the limit of three open PRs is reached.
 - **Three failures in a row**, or one of the stops in step 2 of **Pass**. Stop a running worker first. These end the run even when issues could be started.
 
-Call `ScheduleWakeup` with `stop: true`, set `State` to `stopped`, remove the worktree with `git worktree remove` if it is clean, and report.
+Call `ScheduleWakeup` with `stop: true`, set `State` to `stopped`, go back to the main checkout with `cd`, remove the worktree with `git worktree remove` if it is clean, and report.
 
 ## Report
 
