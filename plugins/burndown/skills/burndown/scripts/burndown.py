@@ -32,6 +32,7 @@ CLOSED_MARKER = "<!-- burndown-closed -->"
 OWN_COMMENT = "<!-- burndown"
 OWN_BRANCHES = "burndown/"
 OWN_WORKTREE = "burndown"
+REVIEWED_RE = re.compile(r"<!-- burndown-reviewed ([0-9a-f]+) -->")
 ACK_RE = re.compile(r"<!-- burndown-ack (\S+) -->")
 INSIDERS = {"MEMBER", "COLLABORATOR"}
 NOT_RUN = {"SKIPPED", "NEUTRAL"}
@@ -288,18 +289,18 @@ def bucket(item):
 
 
 def run_id(item):
-    match = RUN_ID_RE.search(item.get("detailsUrl") or "")
+    match = RUN_ID_RE.search(item.get("detailsUrl") or item.get("targetUrl") or "")
     return int(match.group(1)) if match else None
 
 
 def workflow_runs(repo, sha):
-    """The workflow and event of each run on the commit, by run ID."""
+    """The workflow, event, and branch of each run on the commit, by run ID."""
     runs = paginated(f"repos/{repo}/actions/runs?head_sha={sha}&per_page=100", ".workflow_runs[]")
-    return {r["id"]: (r["workflow_id"], r["event"]) for r in runs}
+    return {r["id"]: (r["workflow_id"], r["event"], r["head_branch"]) for r in runs}
 
 
 def without_replaced(rollup, runs):
-    """Drop results that a newer run of the same workflow, for the same event, replaces.
+    """Drop results that a newer run of the same workflow, for the same event and branch, replaces.
 
     A skipped result replaces nothing: a run started by a label must not hide
     the tests that failed on the push.
@@ -307,7 +308,7 @@ def without_replaced(rollup, runs):
 
     def key(item):
         origin = runs.get(run_id(item))
-        return origin and (*origin, item.get("name"))
+        return origin and (*origin, item.get("name") or item.get("context"))
 
     def replaced(item):
         return key(item) and any(
@@ -457,8 +458,15 @@ def overlap_with_base(repo, base, head):
     return sorted(ours & theirs)
 
 
+def is_reviewed(pr):
+    """Whether the body names the present head as the commit that the reviews saw."""
+    return pr["headRefOid"] in REVIEWED_RE.findall(pr["body"] or "")
+
+
 def blockers(pr, checks, settled, findings, objectors, foreign):
     fix, wait = [], []
+    if not is_reviewed(pr):
+        wait.append("unreviewed")
     if foreign:
         wait.append("foreign_commits")
     if findings:
@@ -535,18 +543,48 @@ def commit_result(checks, settled):
     return "pending" if settled is None or settled < SETTLE_SECONDS else "green"
 
 
+def split_scheduled(rollup, runs):
+    """The checks that a schedule did not start, and those that it did.
+
+    A scheduled workflow runs on whatever commit is the newest at that time, so
+    its result does not say that this commit is at fault.
+    """
+
+    def scheduled(item):
+        _, event, _ = runs.get(run_id(item), (None, None, None))
+        return event == "schedule"
+
+    return (
+        [item for item in rollup if not scheduled(item)],
+        [item for item in rollup if scheduled(item)],
+    )
+
+
 def commit(args):
-    rollup = current_checks(args.repo, args.sha, commit_checks(args.repo, args.sha))
-    checks = group_checks(rollup)
-    settled = seconds_since_last_check(rollup, datetime.now(timezone.utc))
-    return {"sha": args.sha, "ci": commit_result(checks, settled), "checks": checks}
+    rollup = commit_checks(args.repo, args.sha)
+    try:
+        runs = workflow_runs(args.repo, args.sha)
+    except SystemExit:
+        if any(bucket(item) in ("pending", "failing") for item in rollup):
+            raise
+        runs = {}
+    own, scheduled = split_scheduled(without_replaced(rollup, runs), runs)
+    checks, scheduled = group_checks(own), group_checks(scheduled)
+    settled = seconds_since_last_check(own, datetime.now(timezone.utc))
+    return {
+        "sha": args.sha,
+        "ci": commit_result(checks, settled),
+        "checks": checks,
+        "scheduled_failures": scheduled["failing"],
+        "scheduled_pending": scheduled["pending"],
+    }
 
 
 def pull_request(args):
     repo, number = args.repo, args.number
     pr = gh_json(
         "pr", "view", str(number), "--repo", repo, "--json",
-        "number,url,title,state,isDraft,headRefName,headRefOid,baseRefName,"
+        "number,url,title,body,state,isDraft,headRefName,headRefOid,baseRefName,"
         "mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,"
         "isCrossRepository,author,mergeCommit",
     )  # fmt: skip
@@ -568,6 +606,7 @@ def pull_request(args):
     )
     foreign = foreign_commits(repo, number, me)
     fix, wait = blockers(pr, checks, settled, threads + others, objectors, foreign)
+    del pr["body"]
     return {
         "pr": pr,
         "gate": "fix" if fix else "wait" if wait else "ready",
