@@ -108,13 +108,13 @@ If our own code seems to need an explanation, change the code instead: rename, e
 
 - Give each claim its evidence (the output you ran, or the file:line or source you read) or a label: measured, inferred, or guess.
 - Never hand the user a check you could run. Run it and report the result.
-- After a bug fix or feature that changed code, end with the cleanup command to run after `/rigor:no-comments`, since the user has not read the code and cannot choose it. Recommend `/simplify`, unless the code you wrote or changed shows one of these signs; then recommend `/refactor:refactor`, say that it needs the `refactor` plugin, and give the sign with each `file:line`:
+- After a bug fix or feature that changed code, end with the cleanup command to run after `/rigor:no-comments`, since the user has not read the code and cannot choose it. Recommend `/refactor:refactor light`, unless the code you wrote or changed shows one of these signs; then recommend `/refactor:refactor deep` and give the sign with each `file:line`. If `refactor:refactor` is not among the available skills, add that it needs the `refactor` plugin:
   - the same condition is branched on in several places
   - the same state is held in two or more places
   - one change had to be made in many modules
   - a layer only passes values through
 
-  Look for each sign in the diff. "The structure is fine" without having looked is not a reason for `/simplify`. Recommend the command; do not run it.
+  Look for each sign in the diff. "The structure is fine" without having looked is not a reason for `light`. Recommend the command; do not run it.
 - When a cleanup runs after the report, keep its edits for different planned PRs out of the same lines, and give the PR plan again if it no longer matches the code.
 
 ## Trade-offs

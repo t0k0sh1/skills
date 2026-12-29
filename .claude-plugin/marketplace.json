@@ -26,7 +26,7 @@
       "name": "rigor",
       "source": "./plugins/rigor",
       "description": "Two skills for work that needs rigor. /rigor:rigor matches the task to a playbook (investigation, bug fix, feature, grill me), interviews the user first when the request leaves intent open, copies the steps into the todo list, and applies a short set of engineering principles such as proving it works, fixing root causes, and writing no comments. /rigor:no-comments removes comments from changed code and reshapes code that needed one.",
-      "version": "0.10.1",
+      "version": "0.10.2",
       "category": "productivity",
       "keywords": [
         "skills",
@@ -94,8 +94,8 @@
     {
       "name": "refactor",
       "source": "./plugins/refactor",
-      "description": "/refactor:refactor restructures code without changing its behavior. It works on existing code (a path or symbol, after the user approves the plan) or on the current diff. It finds candidates through six lenses (reuse, simplification, layers, state, domain shape, altitude), names the target shape, pins current behavior with tests that have been seen to fail, moves in small checked units, and reverts any unit that does not make the code easier to read. Bugs found on the way are reported, not fixed.",
-      "version": "0.1.1",
+      "description": "/refactor:refactor cleans up or restructures code without changing its behavior, on the current diff, a commit range, a PR, or existing code. `light` applies reuse, simplification, efficiency, and altitude cleanups without asking, checked with the project's existing tests. `deep` (the default) adds the layers, state, and domain shape lenses, asks for approval before editing existing code, and pins current behavior with tests that have been seen to fail. Both move in small checked units, revert any unit that removes nothing, and report bugs found on the way without fixing them.",
+      "version": "0.2.0",
       "category": "development",
       "keywords": [
         "skills",
