@@ -1,0 +1,17 @@
+{
+  "name": "writing-for-agents",
+  "description": "/writing-for-agents:writing-for-agents is a reference for documents that an agent reads: skills, AGENTS.md, CLAUDE.md, and docs that these point to. It covers wording the pointers that decide when a document is read, placing steps and reference material, checkable completion criteria, when to split, and pruning. Claude uses it on its own when it creates or edits such a document.",
+  "version": "0.1.0",
+  "author": {
+    "name": "t0k0sh1",
+    "email": "takashi.yamashina@gmail.com"
+  },
+  "license": "MIT",
+  "keywords": [
+    "skills",
+    "writing",
+    "agents",
+    "claude-md",
+    "prompting"
+  ]
+}
