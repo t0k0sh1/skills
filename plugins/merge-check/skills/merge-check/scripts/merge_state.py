@@ -31,7 +31,7 @@ PR_QUERY = """
 query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
-      id url title body state isDraft headRefOid baseRefName
+      id url title body state isDraft headRefOid headRefName isCrossRepository baseRefName
       mergeable mergeStateStatus reviewDecision
       author { login }
       commits(last: 1) { nodes { commit { id oid statusCheckRollup { id } } } }

@@ -17,6 +17,7 @@ Only these comments survive:
 3. Tool directives such as `// prettier-ignore`, and lint suppressions whose rule is wrong for this case. A suppression of a rule that protects correctness or safety is not kept.
 4. Doc comments that define a public API contract.
 5. Links to an issue or spec that explains a constraint the code cannot express.
+6. Comments that the repository's instructions require, such as the reason next to a skipped mutant.
 
 ## Scope
 
