@@ -6,7 +6,7 @@ Run this once per wake-up, and whenever the worker finishes. Read the approval a
 
 The run file is the memory of the run, because the conversation may be summarized and the session may end at any point. Read it at the start of the pass and write every change to it at once. When it disagrees with GitHub, GitHub is right.
 
-- `State` (`running`, `draining`, or `stopped`), `Owner`, merge method, start time, time of the last pass, scope
+- `State` (`running`, `draining`, or `stopped` with the reason), `Owner`, merge method, start time, time of the last pass, scope
 - `Queue`: issue numbers in order
 - `Worker`: the task, its agent ID, and its start time; or a review in the session, with the PR and its start time; or none
 - `Open PRs`: number, issue, branch, head SHA that the run pushed, agent ID of its worker, critical areas, rounds, open findings of a review in the session, what it waits for and since when
@@ -46,7 +46,11 @@ The run file is the memory of the run, because the conversation may be summarize
    - an open PR that does not wait for a person and has the gate `fix`, has open findings of a review in the session, or is `ready` but needs a rebase (**Merge**, step 2). Continue the worker that made it with `SendMessage`, or start a new one. A round that only rebased, or only acknowledged comments without a valid finding, does not count. After three other rounds, give up on the PR: close it, keep its branch, and ask on the issue with what was tried. After ten rounds of any kind, it waits for a person;
    - an open PR that is `unreviewed` and waits for a person for no other reason than `approval_required`: **Reviewing in the session**;
    - unless the run is draining, the next issue in the queue, if fewer than three PRs are open, those that wait for a person included, and none of its `paths` is a source file that one of them changes. If the first issue collides, take the next one that does not. Run `burndown.py queue` for that issue again first, and pass over it unless it is still `ready` or `answered`.
-6. **Next wake-up.** If the run is over, go to **End**. Otherwise call `ScheduleWakeup` with the same loop prompt: 270 seconds when a check is pending or settling, and 1800 seconds otherwise. The end of a worker wakes the session by itself.
+6. **Next wake-up.** If the run is over, go to **End**. Otherwise call `ScheduleWakeup` with the same loop prompt, and the first delay that applies:
+   - while a worker or a review in the session is running and no open PR could be merged once checks finish or settle: 900 seconds when an entry in `Merged` is not `green` or `reverted` yet, because a failed job may have to be rerun, and 1800 seconds otherwise. The end of the worker wakes the session by itself.
+   - `settles_in` plus 30 seconds, when checks that the next step needs have finished and are only settling. With several, use the longest one that the same step needs.
+   - 270 seconds while such a check is pending.
+   - 1800 seconds otherwise.
 
 ## Starting a worker
 
@@ -93,13 +97,22 @@ The run is over in one of these cases:
 - **Merges are denied**, and the limit of three open PRs is reached.
 - **Three failures in a row**, or one of the stops in step 2 of **Pass**. Stop a running worker first. These end the run even when issues could be started.
 
-Run `burndown.py commit` once more for each merge of this run and for the newest commit of the default branch, and note their `scheduled_failures` and `scheduled_pending`. Then call `ScheduleWakeup` with `stop: true`, set `State` to `stopped`, go back to the main checkout with `cd`, remove the worktree with `git worktree remove` if it is clean, and report.
+Run `burndown.py commit` once more for each merge of this run and for the newest commit of the default branch, and note their `scheduled_failures` and `scheduled_pending`. Then call `ScheduleWakeup` with `stop: true`, set `State` to `stopped` with the case above that ended the run, go back to the main checkout with `cd`, remove the worktree with `git worktree remove` if it is clean, report, and go on with **Answers**.
 
 ## Report
 
 Lead with a default branch that is still red, if it is, and then the counts: merged, waiting for answers, left open, not started. Then:
 
 1. **Merged changes in critical areas**, to look at before the next release: PR, what changed, and what to check. These are changes to authentication, authorization, secrets, money, personal data, or code that can lose or delete data.
-2. **Questions**, grouped by issue with the link, those on issues in `Filed` included: each question, its options, and the recommendation, short enough to answer from the report. Say that answering on the issue and running `/burndown:burndown` again picks them up.
+2. **Questions**, grouped by issue with the link, those on issues in `Filed` included: each question, its options, and the recommendation, short enough to answer from the report. Say that the user can answer here, or on the issue and run `/burndown:burndown` again.
 3. PRs left open and what each waits for, reverted PRs, issues left out or not started and why, issues this run filed, which the next run takes up (those with a question once it is answered), scheduled workflows that failed or had not finished, with the note that this run did not judge whether a merge caused a failure, and possible vulnerabilities that were not filed.
 4. The other merged PRs, one line each.
+
+## Answers
+
+The run has ended, so asking holds nothing up. Do not ask after `status` or `off`; but when the user answers a question in the chat, at any time, follow steps 2 and 3, and step 4 when no run is going on.
+
+1. When the report has questions, ask them with `AskUserQuestion` right after the report, all questions of one issue in the same call. Each question must be understood without the report: the issue, what happens today, and for each option what it means for users of the software, with the recommended one first. Keep the letters of the issue comment in the options. When an issue has more questions, or a question more options, than the tool takes, or the tool is not available, leave that issue to the report. When the user dismisses the questions, ask no more, but go on with the answers you already have.
+2. Post the answers to an issue as soon as all its open questions are answered, before you ask about the next one, in English, from a file with `gh issue comment <number> --body-file <file>`: the number, the letter, and what the option says, and whatever the user added. Write only what the user decided, no reasons of your own. It is the user's answer, so it carries **no** `<!-- burndown` marker; with one, no run would take it up. Before you post, read the issue's comments again: if a trusted person has answered there since, do not post, and tell the user what is there and what they said here. While only some questions of an issue are answered, post nothing, because a run would take the rest as answered too: say that nothing is saved yet, and ask for the open ones. If posting fails, say so and give the text.
+3. Remove the `burndown:needs-answer` label from that issue, and check with `burndown.py queue --repo <owner>/<repo> <number>...` that it is `answered`. `our_pr` or `in_progress` is no failure: the answer is taken up once the PR or branch that `our_prs` or `claimed_by` names is merged or closed, so tell the user that. Give the user the links.
+4. A new run would have the scope in the run file, plus the numbers of the answered issues and of those in `Filed` that need no answer, where that scope does not hold them, so that open PRs and issues not started stay in it. Name the command that starts it. When `State` says that the run ended because nothing could go on or it was drained, and fewer than three PRs of ours are open, also ask with `AskUserQuestion` whether to start it now, and say which issues it would take up. Otherwise say what has to be solved, merged, or closed first. A yes starts it as **Start** in `SKILL.md` says, with that scope as the arguments.
