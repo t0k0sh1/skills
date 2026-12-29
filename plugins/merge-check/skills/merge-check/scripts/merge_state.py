@@ -20,9 +20,10 @@ import tempfile
 import time
 
 URL_RE = re.compile(r"^https://([^/\s]+)/([\w.-]+)/([\w.-]+)/pull/(\d+)(?:[/?#].*)?$")
+SHA1_OR_SHA256 = r"(?:[0-9a-f]{64}|[0-9a-f]{40})"
 AI_MARKER_RE = re.compile(
-    r"<!-- pr-review sha=([0-9a-f]{40}) verdict=\w+"
-    r"(?: reviewed=([0-9a-f]{40}))? -->"
+    rf"<!-- pr-review sha=({SHA1_OR_SHA256}) verdict=\w+"
+    rf"(?: reviewed=({SHA1_OR_SHA256}))? -->"
 )
 NOT_RUN = {"SKIPPED", "NEUTRAL"}
 MERGEABLE_TRIES = 4
