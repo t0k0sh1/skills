@@ -1,0 +1,16 @@
+{
+  "name": "show-me",
+  "description": "/show-me:show-me [topic] draws the smallest text visual that makes a point clear: a call tree, component tree, file tree, pseudocode, a diff over the shape of a change, or Mermaid where it renders. Claude also uses it on its own when an explanation would make the reader rebuild a structure or a flow from prose, and other skills can call it, such as for a PR body.",
+  "version": "0.1.0",
+  "author": {
+    "name": "t0k0sh1",
+    "email": "takashi.yamashina@gmail.com"
+  },
+  "license": "MIT",
+  "keywords": [
+    "skills",
+    "visualization",
+    "diagrams",
+    "explanation"
+  ]
+}
