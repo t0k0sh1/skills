@@ -27,10 +27,10 @@ import sys
 from pathlib import Path
 
 URL_RE = re.compile(r"^https://([^/\s]+)/([\w.-]+)/([\w.-]+)/pull/(\d+)(?:[/?#].*)?$")
-SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+SHA1_OR_SHA256 = r"(?:[0-9a-f]{64}|[0-9a-f]{40})"
 MARKER_RE = re.compile(
-    r"<!-- pr-review sha=([0-9a-f]{40}) verdict=(open|fixed|withdrawn)"
-    r"(?: reviewed=([0-9a-f]{40}))? -->"
+    rf"<!-- pr-review sha=({SHA1_OR_SHA256}) verdict=(open|fixed|withdrawn)"
+    rf"(?: reviewed=({SHA1_OR_SHA256}))? -->"
 )
 CLOSING = {"fixed", "withdrawn"}
 MAX_OPEN_FOLLOWUPS = 2
@@ -504,8 +504,8 @@ def pr_url(value):
 
 
 def full_sha(value):
-    if not SHA_RE.match(value):
-        raise argparse.ArgumentTypeError("expected a full 40-character commit SHA")
+    if not re.fullmatch(SHA1_OR_SHA256, value):
+        raise argparse.ArgumentTypeError("expected a full commit SHA of 40 or 64 characters")
     return value
 
 

@@ -20,9 +20,10 @@ import tempfile
 import time
 
 URL_RE = re.compile(r"^https://([^/\s]+)/([\w.-]+)/([\w.-]+)/pull/(\d+)(?:[/?#].*)?$")
+SHA1_OR_SHA256 = r"(?:[0-9a-f]{64}|[0-9a-f]{40})"
 AI_MARKER_RE = re.compile(
-    r"<!-- pr-review sha=([0-9a-f]{40}) verdict=\w+"
-    r"(?: reviewed=([0-9a-f]{40}))? -->"
+    rf"<!-- pr-review sha=({SHA1_OR_SHA256}) verdict=(?:open|fixed|withdrawn)"
+    rf"(?: reviewed=({SHA1_OR_SHA256}))? -->"
 )
 NOT_RUN = {"SKIPPED", "NEUTRAL"}
 MERGEABLE_TRIES = 4
@@ -140,8 +141,27 @@ def diff_file(target):
     return save(result.stdout, ".diff") if result.returncode == 0 else None
 
 
-def reviewers(reviews, head):
-    """Say who reviewed which commit. `by` is pr-review, bot, or person."""
+def write_access(target, user):
+    """Whether the user may push to the repository, or None when GitHub does not say."""
+    host, owner, name, _ = target
+    path = f"repos/{owner}/{name}/collaborators/{user}/permission"
+    result = subprocess.run(
+        ["gh", "api", "--hostname", host, path, "--jq", ".permission"],
+        capture_output=True,
+        check=False,
+        text=True,
+    )
+    if result.returncode != 0:
+        return None
+    return result.stdout.strip() in ("admin", "write")
+
+
+def reviewers(reviews, head, pr_author, may_write):
+    """Say who reviewed which commit. `by` is pr-review, bot, or person.
+
+    A pr-review marker is text that anyone can write, so an entry with one also
+    says whether its author may push (`can_write`) and opened the PR (`is_pr_author`).
+    """
     result = []
     for review in reviews:
         comments = review["comments"]["nodes"]
@@ -151,9 +171,17 @@ def reviewers(reviews, head):
         ):
             continue
         author = review["author"] or {}
-        marker = next(filter(None, (AI_MARKER_RE.search(c["body"]) for c in comments)), None)
+        markers = (list(AI_MARKER_RE.finditer(c["body"])) for c in comments)
+        marker = next((found[-1] for found in markers if found), None)
         covered = (marker and marker.group(2)) or (review["commit"] or {}).get("oid")
         by = "bot" if author.get("__typename") == "Bot" else "person"
+        claim = {}
+        if marker:
+            owner = review["authorAssociation"] == "OWNER"
+            claim = {
+                "can_write": owner or may_write(author.get("login")),
+                "is_pr_author": author.get("login") == pr_author,
+            }
         result.append(
             {
                 "author": author.get("login"),
@@ -165,6 +193,7 @@ def reviewers(reviews, head):
                 "line_comments": review["comments"]["totalCount"],
                 "commit": covered,
                 "on_head": covered == head,
+                **claim,
             }
         )
     return result
@@ -396,7 +425,7 @@ def main():
     ]
     reviews = of_pr(
         "reviews(first: 100, after: $after)",
-        "url body state submittedAt isMinimized author { __typename login } "
+        "url body state submittedAt isMinimized authorAssociation author { __typename login } "
         "commit { oid } "
         "comments(first: 50) { totalCount nodes { body replyTo { id } } }",
     )
@@ -479,7 +508,9 @@ def main():
             },
             "threads": {"total": len(threads), "unresolved": len(unresolved)},
             "outside_threads": len(outside),
-            "reviews": reviewers(reviews, pr["headRefOid"]),
+            "reviews": reviewers(
+                reviews, pr["headRefOid"], pr["author"], lambda user: write_access(target, user)
+            ),
             "text_file": save(json.dumps(text, indent=2, ensure_ascii=False), ".json"),
             "diff_file": diff,
         },

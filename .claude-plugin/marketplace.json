@@ -108,7 +108,7 @@
       "name": "pr-review",
       "source": "./plugins/pr-review",
       "description": "/pr-review:pr-review takes a GitHub pull request URL and reviews it as a reviewer, for unmet requirements, omissions, wrong results, and documents that contradict the code only: it verifies the findings against the code, posts them as review threads without asking first, then watches the PR on a self-paced /loop. When the author pushes or replies, it checks each finding on the new code, resolves the fixed ones, and adds a follow-up comment to the unfixed ones. It touches only its own threads, and never pushes, approves, or merges.",
-      "version": "0.3.3",
+      "version": "0.3.4",
       "category": "productivity",
       "keywords": [
         "skills",
@@ -121,7 +121,7 @@
       "name": "merge-check",
       "source": "./plugins/merge-check",
       "description": "/merge-check:merge-check takes a GitHub pull request URL and judges whether it can be merged: every review finding except nits is resolved, CI is all green, and there is no draft state, conflict, requested change, or branch rule in the way. It answers mergeable, not mergeable, or undecided, with each blocker and its link. Apart from the verdict, it says whether an AI review is enough or which parts of the change a human has to look at, as concrete questions; changes to auth, money, personal data, or irreversible operations always need one. Read-only: it never comments, resolves, approves, or merges.",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "category": "productivity",
       "keywords": [
         "skills",
