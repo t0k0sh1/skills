@@ -277,6 +277,12 @@ class ChecksTest(unittest.TestCase):
         self.assertEqual(result(passed, status), ("green", 1, 0))
         self.assertEqual(result(passed, {**status, "targetUrl": "https://ci"}), ("red", 0, 0))
 
+    def test_time_until_checks_are_settled(self):
+        self.assertEqual(burndown.settles_in({"pending": []}, 100.5), 200)
+        self.assertEqual(burndown.settles_in({"pending": []}, 1000), 0)
+        self.assertIsNone(burndown.settles_in({"pending": [{}]}, 100))
+        self.assertIsNone(burndown.settles_in({"pending": []}, None))
+
     def test_scheduled_workflow_that_passed_is_not_ci(self):
         runs = {2: ("nightly", "schedule", "main")}
         found = self.commit(check_run("SUCCESS", 2), runs=lambda *_: runs)

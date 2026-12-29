@@ -531,6 +531,13 @@ def commit_checks(repo, sha):
     ]
 
 
+def settles_in(checks, settled):
+    """Seconds until finished checks count as settled; None while that is unknown."""
+    if checks["pending"] or settled is None:
+        return None
+    return max(0, math.ceil(SETTLE_SECONDS - settled))
+
+
 def commit_result(checks, settled):
     if any(c["result"] != "CANCELLED" for c in checks["failing"]):
         return "red"
@@ -574,6 +581,7 @@ def commit(args):
     return {
         "sha": args.sha,
         "ci": commit_result(checks, settled),
+        "settles_in": settles_in(checks, settled),
         "checks": checks,
         "scheduled_failures": scheduled["failing"],
         "scheduled_pending": scheduled["pending"],
@@ -612,6 +620,7 @@ def pull_request(args):
         "gate": "fix" if fix else "wait" if wait else "ready",
         "fix": fix,
         "wait": wait,
+        "settles_in": settles_in(checks, settled),
         "changes_requested_by": objectors,
         "foreign_commits": foreign,
         "base_overlap": overlap_with_base(repo, pr["baseRefName"], pr["headRefOid"]),

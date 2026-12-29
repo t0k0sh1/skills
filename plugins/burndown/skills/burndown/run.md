@@ -46,7 +46,11 @@ The run file is the memory of the run, because the conversation may be summarize
    - an open PR that does not wait for a person and has the gate `fix`, has open findings of a review in the session, or is `ready` but needs a rebase (**Merge**, step 2). Continue the worker that made it with `SendMessage`, or start a new one. A round that only rebased, or only acknowledged comments without a valid finding, does not count. After three other rounds, give up on the PR: close it, keep its branch, and ask on the issue with what was tried. After ten rounds of any kind, it waits for a person;
    - an open PR that is `unreviewed` and waits for a person for no other reason than `approval_required`: **Reviewing in the session**;
    - unless the run is draining, the next issue in the queue, if fewer than three PRs are open, those that wait for a person included, and none of its `paths` is a source file that one of them changes. If the first issue collides, take the next one that does not. Run `burndown.py queue` for that issue again first, and pass over it unless it is still `ready` or `answered`.
-6. **Next wake-up.** If the run is over, go to **End**. Otherwise call `ScheduleWakeup` with the same loop prompt: 270 seconds when a check is pending or settling, and 1800 seconds otherwise. The end of a worker wakes the session by itself.
+6. **Next wake-up.** If the run is over, go to **End**. Otherwise call `ScheduleWakeup` with the same loop prompt, and the first delay that applies:
+   - 1800 seconds while a worker or a review in the session is running and no open PR could be merged once checks finish or settle. Its end wakes the session by itself, and until then a result on the default branch changes nothing: there is nothing to merge, and a revert needs the worktree.
+   - `settles_in` plus 30 seconds, when checks that the next step needs have finished and are only settling. With several, use the longest one that the same step needs.
+   - 270 seconds while such a check is pending.
+   - 1800 seconds otherwise.
 
 ## Starting a worker
 
@@ -93,13 +97,22 @@ The run is over in one of these cases:
 - **Merges are denied**, and the limit of three open PRs is reached.
 - **Three failures in a row**, or one of the stops in step 2 of **Pass**. Stop a running worker first. These end the run even when issues could be started.
 
-Run `burndown.py commit` once more for each merge of this run and for the newest commit of the default branch, and note their `scheduled_failures` and `scheduled_pending`. Then call `ScheduleWakeup` with `stop: true`, set `State` to `stopped`, go back to the main checkout with `cd`, remove the worktree with `git worktree remove` if it is clean, and report.
+Run `burndown.py commit` once more for each merge of this run and for the newest commit of the default branch, and note their `scheduled_failures` and `scheduled_pending`. Then call `ScheduleWakeup` with `stop: true`, set `State` to `stopped`, go back to the main checkout with `cd`, remove the worktree with `git worktree remove` if it is clean, report, and go on with **Answers**.
 
 ## Report
 
 Lead with a default branch that is still red, if it is, and then the counts: merged, waiting for answers, left open, not started. Then:
 
 1. **Merged changes in critical areas**, to look at before the next release: PR, what changed, and what to check. These are changes to authentication, authorization, secrets, money, personal data, or code that can lose or delete data.
-2. **Questions**, grouped by issue with the link, those on issues in `Filed` included: each question, its options, and the recommendation, short enough to answer from the report. Say that answering on the issue and running `/burndown:burndown` again picks them up.
+2. **Questions**, grouped by issue with the link, those on issues in `Filed` included: each question, its options, and the recommendation, short enough to answer from the report. Say that the user can answer here, or on the issue and run `/burndown:burndown` again.
 3. PRs left open and what each waits for, reverted PRs, issues left out or not started and why, issues this run filed, which the next run takes up (those with a question once it is answered), scheduled workflows that failed or had not finished, with the note that this run did not judge whether a merge caused a failure, and possible vulnerabilities that were not filed.
 4. The other merged PRs, one line each.
+
+## Answers
+
+The run has ended, so asking holds nothing up. Do not ask after `status` or `off`; but when the user answers a question in the chat, at any time, follow steps 2 and 3, and step 4 only when no run is going on.
+
+1. When the report has questions, ask them with `AskUserQuestion` right after the report, all parts of one issue in the same call where they fit. Each question must be understood without the report: the issue, what happens today, and for each option what it means for users of the software, with the recommended one first. Keep the letters of the issue comment in the options. When a question has more options than the tool takes, or the tool is not available, leave it to the report. If the user dismisses the questions, stop here.
+2. When every open question of an issue is answered, post the answer on the issue, in English: the number, the letter, and what the option says, and whatever the user added. Write only what the user decided, no reasons of your own. It is the user's answer, so it carries **no** `<!-- burndown` marker; with one, no run would take it up. Before you post, read the issue's comments again: if a trusted person has answered there since, do not post, and tell the user. If only some questions of an issue are answered, post nothing for it, because a run would take the rest as answered too, and name the open ones.
+3. Remove the `burndown:needs-answer` label from that issue, and check with `burndown.py queue --repo <owner>/<repo> <number>...` that it is `answered`. Give the user the links.
+4. Ask with `AskUserQuestion` whether to start a run now on the answered issues, on these and the issues in `Filed` that need no answer, or not. Leave this out when the run was stopped by a red default branch, a denied merge, or three failures in a row, and say what has to be solved first. A yes starts a run as **Start** in `SKILL.md` says, with those issue numbers as the arguments. Without a yes, name the command that does it.
