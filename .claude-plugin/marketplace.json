@@ -26,7 +26,7 @@
       "name": "rigor",
       "source": "./plugins/rigor",
       "description": "Two skills for work that needs rigor. /rigor:rigor matches the task to a playbook (investigation, bug fix, feature, grill me), interviews the user first when the request leaves intent open, copies the steps into the todo list, and applies a short set of engineering principles such as proving it works, fixing root causes, and writing no comments. /rigor:no-comments removes comments from changed code and reshapes code that needed one.",
-      "version": "0.10.2",
+      "version": "0.10.3",
       "category": "productivity",
       "keywords": [
         "skills",
@@ -68,7 +68,7 @@
       "name": "codex-review",
       "source": "./plugins/codex-review",
       "description": "/codex-review:codex-review asks Codex for a second opinion beside /code-review, but only when it has a specific question: the change alters concurrency, partial-failure handling, persistence or compatibility, or a state machine, and the invariant at risk fits in one sentence. Codex then looks for a sequence of events that breaks that invariant; every other change is skipped. /shepherd:shepherd runs it on its own when it is installed. Requires the codex@openai-codex plugin.",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "category": "productivity",
       "keywords": [
         "skills",
@@ -108,7 +108,7 @@
       "name": "pr-review",
       "source": "./plugins/pr-review",
       "description": "/pr-review:pr-review takes a GitHub pull request URL and reviews it as a reviewer, for unmet requirements, omissions, wrong results, and documents that contradict the code only: it verifies the findings against the code, posts them as review threads without asking first, then watches the PR on a self-paced /loop. When the author pushes or replies, it checks each finding on the new code, resolves the fixed ones, and adds a follow-up comment to the unfixed ones. It touches only its own threads, and never pushes, approves, or merges.",
-      "version": "0.3.2",
+      "version": "0.3.3",
       "category": "productivity",
       "keywords": [
         "skills",
@@ -121,7 +121,7 @@
       "name": "merge-check",
       "source": "./plugins/merge-check",
       "description": "/merge-check:merge-check takes a GitHub pull request URL and judges whether it can be merged: every review finding except nits is resolved, CI is all green, and there is no draft state, conflict, requested change, or branch rule in the way. It answers mergeable, not mergeable, or undecided, with each blocker and its link. Apart from the verdict, it says whether an AI review is enough or which parts of the change a human has to look at, as concrete questions; changes to auth, money, personal data, or irreversible operations always need one. Read-only: it never comments, resolves, approves, or merges.",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "category": "productivity",
       "keywords": [
         "skills",
@@ -149,7 +149,7 @@
       "name": "burndown",
       "source": "./plugins/burndown",
       "description": "/burndown:burndown works through a repository's open bug issues unattended, on a self-paced /loop. It fixes each bug whose correct behavior is already settled, one worker subagent per issue, opens a PR, and squash-merges it into the default branch once every finding is closed and CI is green. When an issue needs a decision, it leaves numbered questions on the issue, labels it, and goes on; answered issues are picked up on the next run. Stops when the queue is empty, on /burndown:burndown off, or, after finishing what it has begun, on /burndown:burndown drain.",
-      "version": "0.5.0",
+      "version": "0.5.1",
       "category": "productivity",
       "keywords": [
         "skills",
@@ -189,7 +189,7 @@
       "name": "writing-for-agents",
       "source": "./plugins/writing-for-agents",
       "description": "/writing-for-agents:writing-for-agents is a reference for documents that an agent reads: skills, AGENTS.md, CLAUDE.md, and docs that these point to. It covers wording the pointers that decide when a document is read, placing steps and reference material, checkable completion criteria, when to split, and pruning. Claude uses it on its own when it creates or edits such a document.",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "category": "productivity",
       "keywords": [
         "skills",

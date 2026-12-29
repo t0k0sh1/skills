@@ -38,7 +38,7 @@ Write the question, in English, to a file in a temporary directory outside the r
 
 Leave out your own suspicions about where the bug is and any finding from another review, so that the opinion stays independent.
 
-Tell the user in one line what Codex is being asked. Then run this from the repository root, in the background, with a timeout of 600000 ms. Make it the whole command, with literal paths and nothing before or after it: launches that carried the question in the same command have been denied by permission rules.
+Tell the user in one line what Codex is being asked. Then run this from the repository root, in the background, with a timeout of 600000 ms. Make it the whole command, with literal paths and nothing before or after it: permission rules can deny a launch that carries the question in the same command.
 
 ```bash
 <absolute path of ask_codex.mjs> <base> <question file>
