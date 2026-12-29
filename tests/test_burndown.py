@@ -218,12 +218,21 @@ class ChecksTest(unittest.TestCase):
             self.assertEqual(burndown.bucket(check_run(conclusion)), group)
 
     def test_newer_run_of_the_same_workflow_and_event_replaces_a_result(self):
-        runs = {1: ("ci", "pull_request"), 2: ("ci", "pull_request"), 3: ("ci", "push")}
+        runs = {
+            1: ("ci", "pull_request", "b"),
+            2: ("ci", "pull_request", "b"),
+            3: ("ci", "push", "b"),
+            4: ("ci", "pull_request", "c"),
+        }
         for old in (check_run("FAILURE"), check_run("CANCELLED")):
             passed, queued = check_run("SUCCESS", 2), check_run("", 2, status="QUEUED")
             self.assertEqual(burndown.without_replaced([old, passed], runs), [passed])
             self.assertEqual(burndown.without_replaced([old, queued], runs), [queued])
-            for other in (check_run("SKIPPED", 2), check_run("SUCCESS", 3)):
+            for other in (
+                check_run("SKIPPED", 2),
+                check_run("SUCCESS", 3),
+                check_run("SUCCESS", 4),
+            ):
                 self.assertEqual(burndown.without_replaced([old, other], runs), [old, other])
             self.assertEqual(burndown.without_replaced([old, passed], {}), [old, passed])
 
@@ -241,23 +250,36 @@ class ChecksTest(unittest.TestCase):
         self.assertEqual(result(passed=[{}], settled=299), "pending")
         self.assertEqual(result(not_run=[{}]), "no_checks")
 
+    def commit(self, *checks, runs=lambda *_: {}):
+        with mock.patch.multiple(
+            burndown, workflow_runs=runs, commit_checks=lambda *_: list(checks)
+        ):
+            found = burndown.commit(mock.Mock(repo="o/r", sha="abc"))
+        return found["ci"], len(found["scheduled_failures"]), len(found["scheduled_pending"])
+
     def test_scheduled_workflow_does_not_decide_the_result_of_a_commit(self):
-        runs = {1: ("ci", "push"), 2: ("nightly", "schedule")}
-
         def result(*checks):
-            with mock.patch.multiple(
-                burndown,
-                workflow_runs=lambda *_: runs,
-                commit_checks=lambda *_: list(checks),
-            ):
-                found = burndown.commit(mock.Mock(repo="o/r", sha="abc"))
-            return found["ci"], len(found["scheduled_failures"])
+            runs = {1: ("ci", "push", "main"), 2: ("nightly", "schedule", "main")}
+            return self.commit(*checks, runs=lambda *_: runs)
 
-        self.assertEqual(result(check_run("SUCCESS"), check_run("FAILURE", 2)), ("green", 1))
-        nightly = check_run("", 2, status="IN_PROGRESS")
-        self.assertEqual(result(check_run("SUCCESS"), nightly), ("green", 0))
-        self.assertEqual(result(check_run("FAILURE"), check_run("SUCCESS", 2)), ("red", 0))
-        self.assertEqual(result(check_run("FAILURE", 9)), ("red", 0))
+        passed, failed = check_run("SUCCESS"), check_run("FAILURE")
+        self.assertEqual(result(passed, check_run("FAILURE", 2)), ("green", 1, 0))
+        self.assertEqual(result(passed, check_run("", 2, status="IN_PROGRESS")), ("green", 0, 1))
+        self.assertEqual(result(failed, check_run("SUCCESS", 2)), ("red", 0, 0))
+        self.assertEqual(result(check_run("FAILURE", 9)), ("red", 0, 0))
+        status = {
+            "__typename": "StatusContext",
+            "context": "nightly",
+            "state": "FAILURE",
+            "createdAt": "2026-01-01T00:00:00Z",
+            "targetUrl": "https://github.com/o/r/actions/runs/2",
+        }
+        self.assertEqual(result(passed, status), ("green", 1, 0))
+        self.assertEqual(result(passed, {**status, "targetUrl": "https://ci"}), ("red", 0, 0))
+
+    def test_workflow_runs_are_not_read_when_every_check_passed(self):
+        unreadable = mock.Mock(side_effect=SystemExit)
+        self.assertEqual(self.commit(check_run("SUCCESS"), runs=unreadable), ("green", 0, 0))
 
     def test_age_is_unknown_when_a_check_has_no_time(self):
         now = datetime(2026, 1, 1, 0, 5, tzinfo=timezone.utc)
@@ -298,6 +320,8 @@ def gate(
         "mergeStateStatus": "CLEAN",
         "reviewDecision": "",
         "isDraft": False,
+        "headRefOid": "abc",
+        "body": "Closes #7\n<!-- burndown-reviewed abc -->",
         **fields,
     }
     return burndown.blockers(state, checks, settled, findings, objectors, foreign)
@@ -311,6 +335,11 @@ class GateTest(unittest.TestCase):
         self.assertEqual(gate(findings=["x"])[0], ["open_findings"])
         self.assertEqual(gate(failing=1)[0], ["checks_failing"])
         self.assertEqual(gate(mergeable="CONFLICTING")[0], ["conflict"])
+
+    def test_head_that_no_review_saw_is_not_ready(self):
+        self.assertEqual(gate(headRefOid="abcd"), ([], ["unreviewed"]))
+        self.assertEqual(gate(body=None), ([], ["unreviewed"]))
+        self.assertEqual(gate(body="Reviews pending: code-review"), ([], ["unreviewed"]))
 
     def test_things_to_wait_for(self):
         self.assertEqual(gate(pending=1)[1], ["checks_pending"])
