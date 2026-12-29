@@ -12,6 +12,7 @@ The run file is the memory of the run, because the conversation may be summarize
 - `Open PRs`: number, issue, branch, head SHA that the run pushed, agent ID of its worker, critical areas, rounds, what it waits for and since when
 - `Merged`: PR, issue, merge commit, critical areas, and its state: `pending`, `green`, `red`, or `reverted`
 - `Skipped`: issue, reason, link to the comment
+- `Filed`: issues that the run opened, with the link to the question where one was asked
 - `Private`: possible vulnerabilities found on the way
 - `Failures in a row`
 
@@ -22,7 +23,7 @@ The run file is the memory of the run, because the conversation may be summarize
 ## Pass
 
 1. **Look.** Run `burndown.py pr` for each of the `Open PRs`. Record those that turn out to be merged with their `mergeCommit`, because a session can end right after a merge.
-2. **Default branch.** For each entry in `Merged` that is not `green` or `reverted`, run `burndown.py commit --repo <owner>/<repo> <merge commit>` and act on `ci`. While an entry is neither, merge nothing but a revert.
+2. **Default branch.** For each entry in `Merged` that is not `green` or `reverted`, run `burndown.py commit --repo <owner>/<repo> <merge commit>` and act on `ci`. It leaves out workflows that a schedule started, because they run on whatever commit is the newest: they neither hold up merges nor cause a revert. Record its `scheduled_failures` with the entry for the report. While an entry is neither, merge nothing but a revert.
    - `green`: record it.
    - `no_checks`: `pending` for 15 minutes after the merge, then `green`; say so in the report.
    - `pending`: wait. After two hours, stop the run (**End**) and name the check, which may need an approval.
@@ -38,7 +39,7 @@ The run file is the memory of the run, because the conversation may be summarize
    - `closed`: unless this run closed it, somebody decided against it. Move the issue to `Skipped`, and comment on it that a reply there takes it up again, ending with `<!-- burndown-closed -->`, so that no later run repeats the change.
    - `not_ours`: take it off the list and never touch it.
 
-   When `foreign_commits` is not empty, or the head SHA differs from the recorded one, somebody else pushed: the PR waits for a person, whatever its gate says. For a PR of an earlier session without a recorded SHA, record the current one if `foreign_commits` is empty. A PR whose body says `Reviews pending` is a draft of our own: run those reviews (**Starting a worker**), then mark it ready.
+   When `foreign_commits` is not empty, or the head SHA differs from the recorded one, somebody else pushed: the PR waits for a person, whatever its gate says. For a PR of an earlier session without a recorded SHA, record the current one if `foreign_commits` is empty. A PR whose body says `Reviews pending` is a draft of our own: run those reviews as **Starting a worker** says.
 4. **New issues.** When the scope is every open issue, the run is not draining, and no worker is running, run `burndown.py queue --repo <owner>/<repo> --added-since <start time>`. Put `ready` ones that are in none of the lists in the queue, in the order that step 6 of **Start** in `SKILL.md` gives. It leaves out the issues that this run filed itself: they wait for the next run, so that a run which keeps finding defects still ends.
 5. **Worker.** There is one worktree, so at most one worker runs at a time. Stop one that has run for four hours with `TaskStop`, and treat it as `failed`. If none is running, start the first task that applies:
    - a revert;
@@ -52,12 +53,14 @@ Use the Agent tool with `general-purpose`, in the background, without a `model`,
 
 When it finishes, check its result before recording it:
 
-- **pr:** the PR exists, and the result has the reproduction failing before the change and passing after it, and says what became of each review. If something is missing, send the worker back. If a review could not run, the PR is a draft that says `Reviews pending`. Run that skill yourself while no worker is running: `code-review` with `high origin/<base>...<branch>`, or `security-review` in the worktree with the branch checked out. Give valid findings to a worker, and mark the PR ready when none is open. If you cannot run it either, the PR waits for a person.
+- **pr:** the PR exists, and the result has the reproduction failing before the change and passing after it, and says what became of each review. A `code-review` that saw no changed files did not run. If something is missing, send the worker back. If a review could not run or did not see the final code, the PR is a draft that says `Reviews pending`. Run that skill yourself while no worker is running: `code-review` with `high origin/<base>...<branch>`, or `security-review` in the worktree with the branch checked out. Give valid findings to a worker, and when none is open, remove `Reviews pending` from the body and mark the PR ready. If you cannot run it either, the PR waits for a person.
 - **skipped:** the question and the label are on the issue.
 - **not_a_bug**, **fixed_already**: record it.
 - **waiting:** the PR waits for a person.
 - **superseded:** another session owns the run. Stop as under **Owner**.
 - **failed:** the worker could not work at all (no disk space, no tool, no network). Put the issue back at the end of the queue, or in `Skipped` when it failed before, and add one to `Failures in a row`. Any other result sets it to zero.
+
+Whatever the result, record the issues that the worker opened in `Filed`.
 
 ## Merge
 
@@ -84,6 +87,6 @@ Call `ScheduleWakeup` with `stop: true`, set `State` to `stopped`, remove the wo
 Lead with a default branch that is still red, if it is, and then the counts: merged, waiting for answers, left open, not started. Then:
 
 1. **Merged changes in critical areas**, to look at before the next release: PR, what changed, and what to check. These are changes to authentication, authorization, secrets, money, personal data, or code that can lose or delete data.
-2. **Questions**, grouped by issue with the link: each question, its options, and the recommendation, short enough to answer from the report. Say that answering on the issue and running `/burndown:burndown` again picks them up.
-3. PRs left open and what each waits for, reverted PRs, issues left out or not started and why, issues this run filed, which the next run takes up, and possible vulnerabilities that were not filed.
+2. **Questions**, grouped by issue with the link, those on issues in `Filed` included: each question, its options, and the recommendation, short enough to answer from the report. Say that answering on the issue and running `/burndown:burndown` again picks them up.
+3. PRs left open and what each waits for, reverted PRs, issues left out or not started and why, issues this run filed, which the next run takes up (those with a question once it is answered), `scheduled_failures` with the note that this run did not judge whether a merge caused them, and possible vulnerabilities that were not filed.
 4. The other merged PRs, one line each.

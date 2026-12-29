@@ -241,6 +241,24 @@ class ChecksTest(unittest.TestCase):
         self.assertEqual(result(passed=[{}], settled=299), "pending")
         self.assertEqual(result(not_run=[{}]), "no_checks")
 
+    def test_scheduled_workflow_does_not_decide_the_result_of_a_commit(self):
+        runs = {1: ("ci", "push"), 2: ("nightly", "schedule")}
+
+        def result(*checks):
+            with mock.patch.multiple(
+                burndown,
+                workflow_runs=lambda *_: runs,
+                commit_checks=lambda *_: list(checks),
+            ):
+                found = burndown.commit(mock.Mock(repo="o/r", sha="abc"))
+            return found["ci"], len(found["scheduled_failures"])
+
+        self.assertEqual(result(check_run("SUCCESS"), check_run("FAILURE", 2)), ("green", 1))
+        nightly = check_run("", 2, status="IN_PROGRESS")
+        self.assertEqual(result(check_run("SUCCESS"), nightly), ("green", 0))
+        self.assertEqual(result(check_run("FAILURE"), check_run("SUCCESS", 2)), ("red", 0))
+        self.assertEqual(result(check_run("FAILURE", 9)), ("red", 0))
+
     def test_age_is_unknown_when_a_check_has_no_time(self):
         now = datetime(2026, 1, 1, 0, 5, tzinfo=timezone.utc)
         timed = check_run("SUCCESS")

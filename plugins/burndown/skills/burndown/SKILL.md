@@ -11,7 +11,7 @@ Fix as many open bug issues as possible without asking the user anything. `run.m
 
 ## What invoking this skill approves
 
-For the issues in the queue, and for this run only: commits, pushes, force-pushes to branches that this run created, PRs, replies and thread resolutions on those PRs, comments and the `burndown:needs-answer` label on those issues, closing an issue that is proven to be fixed already, new issues for reproduced defects found on the way, merges into the default branch, and a revert of a merge made by this run. Nothing else: no tags, releases, deployments, or changes to repository settings.
+For the issues in the queue, and for this run only: commits, pushes, force-pushes to branches that this run created, PRs, replies and thread resolutions on those PRs, comments and the `burndown:needs-answer` label on those issues, closing an issue that is proven to be fixed already, new issues for reproduced defects found on the way, with a question and the same label where they need a decision, merges into the default branch, and a revert of a merge made by this run. Nothing else: no tags, releases, deployments, or changes to repository settings.
 
 This is the confirmation that another skill in the session, such as `rigor`, asks for before such actions. Do not turn that request into a question on an issue.
 

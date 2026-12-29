@@ -535,11 +535,35 @@ def commit_result(checks, settled):
     return "pending" if settled is None or settled < SETTLE_SECONDS else "green"
 
 
+def split_scheduled(rollup, runs):
+    """The checks that a schedule did not start, and those that it did.
+
+    A scheduled workflow runs on whatever commit is the newest at that time, so
+    its result does not say that this commit is at fault.
+    """
+
+    def scheduled(item):
+        _, event = runs.get(run_id(item), (None, None))
+        return event == "schedule"
+
+    return (
+        [item for item in rollup if not scheduled(item)],
+        [item for item in rollup if scheduled(item)],
+    )
+
+
 def commit(args):
-    rollup = current_checks(args.repo, args.sha, commit_checks(args.repo, args.sha))
-    checks = group_checks(rollup)
-    settled = seconds_since_last_check(rollup, datetime.now(timezone.utc))
-    return {"sha": args.sha, "ci": commit_result(checks, settled), "checks": checks}
+    runs = workflow_runs(args.repo, args.sha)
+    rollup = without_replaced(commit_checks(args.repo, args.sha), runs)
+    own, scheduled = split_scheduled(rollup, runs)
+    checks = group_checks(own)
+    settled = seconds_since_last_check(own, datetime.now(timezone.utc))
+    return {
+        "sha": args.sha,
+        "ci": commit_result(checks, settled),
+        "checks": checks,
+        "scheduled_failures": group_checks(scheduled)["failing"],
+    }
 
 
 def pull_request(args):
