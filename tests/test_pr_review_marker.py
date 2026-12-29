@@ -1,4 +1,4 @@
-"""Test that review.py and merge_state.py take commits of SHA-1 and SHA-256 repositories."""
+"""Test the pr-review marker: what review.py writes and what merge_state.py believes."""
 
 import argparse
 import importlib.util
@@ -20,6 +20,23 @@ merge_state = load("merge-check/skills/merge-check/scripts/merge_state.py")
 
 ME = {"login": "me"}
 LENGTHS = {"SHA-1": 40, "SHA-256": 64}
+
+
+def a_review(body, commit, association="OWNER"):
+    return {
+        "state": "COMMENTED",
+        "body": "",
+        "author": ME,
+        "authorAssociation": association,
+        "commit": {"oid": commit},
+        "comments": {"totalCount": 1, "nodes": [{"body": body, "replyTo": None}]},
+        "submittedAt": "2026-01-01T00:00:00Z",
+        "url": "https://github.com/o/r/pull/1",
+    }
+
+
+def refuse_lookup(user):
+    raise AssertionError(f"looked up {user}")
 
 
 class ShaFormatTest(unittest.TestCase):
@@ -47,21 +64,7 @@ class ShaFormatTest(unittest.TestCase):
                 head = "b" * length
                 body = review.with_marker("Wrong result.", "a" * length, "open", head)
                 [found] = merge_state.reviewers(
-                    [
-                        {
-                            "state": "COMMENTED",
-                            "body": "",
-                            "author": ME,
-                            "commit": {"oid": "a" * length},
-                            "comments": {
-                                "totalCount": 1,
-                                "nodes": [{"body": body, "replyTo": None}],
-                            },
-                            "submittedAt": "2026-01-01T00:00:00Z",
-                            "url": "https://github.com/o/r/pull/1",
-                        }
-                    ],
-                    head,
+                    [a_review(body, "a" * length)], head, "other", refuse_lookup
                 )
                 self.assertEqual((found["by"], found["on_head"]), ("pr-review", True))
 
@@ -69,23 +72,36 @@ class ShaFormatTest(unittest.TestCase):
         head, covered = "b" * 40, "a" * 40
         quoted = review.with_marker("Still wrong.", "c" * 64, "open")
         body = review.with_marker(quoted, head, "open", covered)
-        comment = {"author": ME, "body": body, "replyTo": None}
-        [found] = merge_state.reviewers(
-            [
-                {
-                    "state": "COMMENTED",
-                    "body": "",
-                    "author": ME,
-                    "commit": {"oid": head},
-                    "comments": {"totalCount": 1, "nodes": [comment]},
-                    "submittedAt": "2026-01-01T00:00:00Z",
-                    "url": "https://github.com/o/r/pull/1",
-                }
-            ],
-            head,
-        )
+        comment = {"author": ME, "body": body}
+        [found] = merge_state.reviewers([a_review(body, head)], head, "other", refuse_lookup)
         self.assertEqual(review.marker(comment, "me").group(3), covered)
         self.assertEqual((found["commit"], found["on_head"]), (covered, False))
+
+
+class ClaimTest(unittest.TestCase):
+    def reviewed_by(self, association, may_write, pr_author="other"):
+        body = review.with_marker("Wrong result.", "a" * 40, "open", "a" * 40)
+        [found] = merge_state.reviewers(
+            [a_review(body, "a" * 40, association)], "a" * 40, pr_author, may_write
+        )
+        return found["by"], found["can_write"], found["is_pr_author"]
+
+    def test_write_access_decides_for_everyone_but_the_owner(self):
+        self.assertEqual(self.reviewed_by("OWNER", refuse_lookup), ("pr-review", True, False))
+        for access in (True, False, None):
+            with self.subTest(access):
+                found = self.reviewed_by("COLLABORATOR", lambda user, access=access: access)
+                self.assertEqual(found, ("pr-review", access, False))
+
+    def test_the_pr_author_is_named(self):
+        self.assertEqual(self.reviewed_by("OWNER", refuse_lookup, "me")[2], True)
+
+    def test_a_review_without_a_marker_makes_no_claim(self):
+        [found] = merge_state.reviewers(
+            [a_review("Looks good.", "a" * 40)], "a" * 40, "other", refuse_lookup
+        )
+        self.assertEqual(found["by"], "person")
+        self.assertNotIn("can_write", found)
 
 
 if __name__ == "__main__":
