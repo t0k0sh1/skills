@@ -277,9 +277,16 @@ class ChecksTest(unittest.TestCase):
         self.assertEqual(result(passed, status), ("green", 1, 0))
         self.assertEqual(result(passed, {**status, "targetUrl": "https://ci"}), ("red", 0, 0))
 
-    def test_workflow_runs_are_not_read_when_every_check_passed(self):
+    def test_scheduled_workflow_that_passed_is_not_ci(self):
+        runs = {2: ("nightly", "schedule", "main")}
+        found = self.commit(check_run("SUCCESS", 2), runs=lambda *_: runs)
+        self.assertEqual(found, ("no_checks", 0, 0))
+
+    def test_unreadable_workflow_runs_matter_only_when_a_check_did_not_pass(self):
         unreadable = mock.Mock(side_effect=SystemExit)
         self.assertEqual(self.commit(check_run("SUCCESS"), runs=unreadable), ("green", 0, 0))
+        with self.assertRaises(SystemExit):
+            self.commit(check_run("FAILURE"), runs=unreadable)
 
     def test_age_is_unknown_when_a_check_has_no_time(self):
         now = datetime(2026, 1, 1, 0, 5, tzinfo=timezone.utc)

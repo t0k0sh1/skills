@@ -562,8 +562,12 @@ def split_scheduled(rollup, runs):
 
 def commit(args):
     rollup = commit_checks(args.repo, args.sha)
-    unfinished_or_failed = any(bucket(item) in ("pending", "failing") for item in rollup)
-    runs = workflow_runs(args.repo, args.sha) if unfinished_or_failed else {}
+    try:
+        runs = workflow_runs(args.repo, args.sha)
+    except SystemExit:
+        if any(bucket(item) in ("pending", "failing") for item in rollup):
+            raise
+        runs = {}
     own, scheduled = split_scheduled(without_replaced(rollup, runs), runs)
     checks, scheduled = group_checks(own), group_checks(scheduled)
     settled = seconds_since_last_check(own, datetime.now(timezone.utc))
