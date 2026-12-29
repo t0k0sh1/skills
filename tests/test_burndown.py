@@ -179,7 +179,8 @@ class ClaimTest(unittest.TestCase):
     def test_branches_and_worktrees_claim_issues_except_our_own(self):
         branches = ["main", "worktree-bug-1276", "fix/12", "issue40-crash", "burndown/1364"]
         self.assertEqual(self.claims(branches), {1276, 12, 40})
-        self.assertEqual(self.claims(worktrees=["/w/issue-42", "/w/burndown"]), {42})
+        worktrees = ["/w/issue-42", "/w/burndown", "/w/burndown-1", "/w/burndown-fix-8"]
+        self.assertEqual(self.claims(worktrees=worktrees), {42, 8})
 
     def test_versions_and_dates_claim_nothing(self):
         branches = ["release/2.0", "python-3.12", "feature/oauth2", "backup-2026-12-26"]
