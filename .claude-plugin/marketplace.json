@@ -54,7 +54,7 @@
       "name": "shepherd",
       "source": "./plugins/shepherd",
       "description": "/shepherd:shepherd reviews the change with /code-review (plus /security-review when it touches security, and codex-review when that plugin is installed), commits, pushes, and opens a GitHub pull request, then watches it on a self-paced /loop. Every finding from people or any bot, CodeRabbit included, is fixed, sent to an issue, recorded as out of scope, or answered, and then resolved; the session stays free between passes so the user can answer at any time. After three rounds of fixes on a PR it asks whether to change the approach. Rebases on conflicts. Stops when every finding is closed, CI has finished green, and the PR is mergeable, or on /shepherd:shepherd off. Never merges.",
-      "version": "0.8.0",
+      "version": "0.9.0",
       "category": "productivity",
       "keywords": [
         "skills",
@@ -170,6 +170,19 @@
         "visualization",
         "diagrams",
         "explanation"
+      ]
+    },
+    {
+      "name": "create-pr",
+      "source": "./plugins/create-pr",
+      "description": "/create-pr:create-pr [base] opens a GitHub pull request for the current work: it creates a branch when needed, commits, runs the documented checks, pushes, and writes a body with a summary, the evidence that the change works, and the risk of merging it. Claude also uses it when you ask for a PR in other words. With `body <base-ref>` it only writes the body, which is how shepherd uses it. The show-me plugin, when installed, draws the visual in the summary. It never merges and does not review or watch the PR.",
+      "version": "0.1.0",
+      "category": "productivity",
+      "keywords": [
+        "skills",
+        "github",
+        "git",
+        "pull-request"
       ]
     }
   ]
