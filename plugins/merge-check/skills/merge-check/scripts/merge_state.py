@@ -22,7 +22,7 @@ import time
 URL_RE = re.compile(r"^https://([^/\s]+)/([\w.-]+)/([\w.-]+)/pull/(\d+)(?:[/?#].*)?$")
 SHA1_OR_SHA256 = r"(?:[0-9a-f]{64}|[0-9a-f]{40})"
 AI_MARKER_RE = re.compile(
-    rf"<!-- pr-review sha=({SHA1_OR_SHA256}) verdict=\w+"
+    rf"<!-- pr-review sha=({SHA1_OR_SHA256}) verdict=(?:open|fixed|withdrawn)"
     rf"(?: reviewed=({SHA1_OR_SHA256}))? -->"
 )
 NOT_RUN = {"SKIPPED", "NEUTRAL"}
@@ -152,7 +152,8 @@ def reviewers(reviews, head):
         ):
             continue
         author = review["author"] or {}
-        marker = next(filter(None, (AI_MARKER_RE.search(c["body"]) for c in comments)), None)
+        markers = (list(AI_MARKER_RE.finditer(c["body"])) for c in comments)
+        marker = next((found[-1] for found in markers if found), None)
         covered = (marker and marker.group(2)) or (review["commit"] or {}).get("oid")
         by = "bot" if author.get("__typename") == "Bot" else "person"
         result.append(

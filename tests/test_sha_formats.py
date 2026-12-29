@@ -65,6 +65,28 @@ class ShaFormatTest(unittest.TestCase):
                 )
                 self.assertEqual((found["by"], found["on_head"]), ("pr-review", True))
 
+    def test_both_scripts_use_the_last_marker_of_a_comment(self):
+        head, covered = "b" * 40, "a" * 40
+        quoted = review.with_marker("Still wrong.", "c" * 64, "open")
+        body = review.with_marker(quoted, head, "open", covered)
+        comment = {"author": ME, "body": body, "replyTo": None}
+        [found] = merge_state.reviewers(
+            [
+                {
+                    "state": "COMMENTED",
+                    "body": "",
+                    "author": ME,
+                    "commit": {"oid": head},
+                    "comments": {"totalCount": 1, "nodes": [comment]},
+                    "submittedAt": "2026-01-01T00:00:00Z",
+                    "url": "https://github.com/o/r/pull/1",
+                }
+            ],
+            head,
+        )
+        self.assertEqual(review.marker(comment, "me").group(3), covered)
+        self.assertEqual((found["commit"], found["on_head"]), (covered, False))
+
 
 if __name__ == "__main__":
     unittest.main()
