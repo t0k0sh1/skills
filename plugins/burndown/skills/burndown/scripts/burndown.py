@@ -10,8 +10,8 @@ ISSUE is a number, or a range of numbers: `7-` from #7 up, `-7` up to #7, `3-7`.
 
 Run `queue` inside a clone of the repository: branches and worktrees named after
 an issue mark it as in progress, even when there is no pull request yet. Branches
-under burndown/ and the worktree named burndown are this skill's own and do not
-count. A pull request is ours only when the authenticated user opened it from a
+under burndown/ and the worktrees named burndown or burndown-N are this skill's
+own and do not count. A pull request is ours only when the authenticated user opened it from a
 burndown/ branch of the same repository: a fork can use any branch name.
 """
 
@@ -31,7 +31,7 @@ QUESTION_MARKER = "<!-- burndown-question -->"
 CLOSED_MARKER = "<!-- burndown-closed -->"
 OWN_COMMENT = "<!-- burndown"
 OWN_BRANCHES = "burndown/"
-OWN_WORKTREE = "burndown"
+OWN_WORKTREE_RE = re.compile(r"burndown(-\d+)?")
 REVIEWED_RE = re.compile(r"<!-- burndown-reviewed ([0-9a-f]+) -->")
 ACK_RE = re.compile(r"<!-- burndown-ack (\S+) -->")
 INSIDERS = {"MEMBER", "COLLABORATOR"}
@@ -184,7 +184,7 @@ def claimed_by_branches():
     paths = [line[len("worktree ") :] for line in listing if line.startswith("worktree ")]
     for path in paths[1:]:
         name = PurePath(path).name
-        if name != OWN_WORKTREE:
+        if not OWN_WORKTREE_RE.fullmatch(name):
             claim(name, "worktree")
     return claims
 
