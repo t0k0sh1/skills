@@ -4,8 +4,9 @@
 Usage:
   auto_merge.py gate --repo OWNER/NAME
   auto_merge.py state --repo OWNER/NAME NUMBER
-  auto_merge.py reviewed --repo OWNER/NAME NUMBER --sha SHA [--no-reserve]
+  auto_merge.py reviewed --repo OWNER/NAME NUMBER --sha SHA [--no-reserve | --again]
   auto_merge.py reserve --repo OWNER/NAME NUMBER --sha SHA [--again] [--method METHOD]
+  auto_merge.py hold --repo OWNER/NAME NUMBER
   auto_merge.py advance --repo OWNER/NAME [--unreserved] NUMBER...
 
 A branch is gated when the repository allows auto-merge and a rule on the branch
@@ -19,6 +20,11 @@ that GitHub does the merge: when nothing is missing, `gh pr merge --auto` would
 merge by itself. While a commit waits for that, its status is pending with the
 description HELD, which still counts as reviewed, so that a run that was cut off
 can be repeated.
+
+`hold` takes a reservation back because another pull request has to be merged
+first, and `reviewed --no-reserve` does the same before it sets the status. The
+line ON_HOLD in the body tells this from a reservation that somebody else took
+back, which only `--again` makes once more. Reserving removes the line.
 
 `advance` merges the base branch into the one of the given pull requests that is
 next, and only when nothing else is missing, so that the others are not updated
@@ -38,6 +44,7 @@ from urllib.parse import quote
 CONTEXT = "reviewed"
 DESCRIPTION = "Reviewed by the harness plugin"
 HELD = "Reviewed; held back until the merge is reserved"
+ON_HOLD = "<!-- merge-on-hold -->"
 PASSED = {"SUCCESS", "NEUTRAL", "SKIPPED"}
 UPDATE_TRIES = 20
 STALLED_SECONDS = 3600
@@ -63,7 +70,7 @@ PR_QUERY = """
 query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
-      id number state isDraft headRefOid baseRefName mergeable reviewDecision
+      id number state body isDraft headRefOid baseRefName mergeable reviewDecision
       autoMergeRequest { enabledAt }
       timelineItems(last: 1, itemTypes: [
         AUTO_MERGE_ENABLED_EVENT, AUTO_SQUASH_ENABLED_EVENT, AUTO_REBASE_ENABLED_EVENT,
@@ -207,6 +214,10 @@ def summary(pr, contexts, threads, now):
     states = latest_checks(contexts).values()
     if any(state not in PASSED | {"PENDING", "EXPECTED"} for state in states):
         lacks.append("checks_failing")
+    on_hold = ON_HOLD in (pr["body"] or "")
+    disabled = any(
+        e["__typename"] == "AutoMergeDisabledEvent" for e in pr["timelineItems"]["nodes"]
+    )
     since = parse_time(status["createdAt"]) if reviewed else now
     return {
         "id": pr["id"],
@@ -215,9 +226,8 @@ def summary(pr, contexts, threads, now):
         "head": pr["headRefOid"],
         "base": pr["baseRefName"],
         "reserved": pr["autoMergeRequest"] is not None,
-        "taken_back": any(
-            e["__typename"] == "AutoMergeDisabledEvent" for e in pr["timelineItems"]["nodes"]
-        ),
+        "on_hold": on_hold,
+        "taken_back": disabled and not on_hold,
         "reviewed": reviewed,
         "held": held,
         "reviewed_for": int((now - since).total_seconds()),
@@ -325,6 +335,23 @@ def open_at(repo, number, sha):
     return pr
 
 
+def write_hold(repo, number, wanted):
+    """Add or remove the line ON_HOLD, and leave the rest of the body as it is."""
+    path = f"repos/{repo}/pulls/{number}"
+    body = gh_json("api", path)["body"] or ""
+    if (ON_HOLD in body) == wanted:
+        return
+    changed = f"{body.rstrip()}\n\n{ON_HOLD}\n" if wanted else body.replace(ON_HOLD, "").rstrip()
+    gh("api", "-X", "PATCH", path, "--input", "-", payload={"body": changed})
+
+
+def take_back(repo, pr):
+    """Cancel a reservation, saying first that it is only on hold."""
+    if pr["reserved"]:
+        write_hold(repo, pr["number"], True)
+        gh("pr", "merge", str(pr["number"]), "--repo", repo, "--disable-auto")
+
+
 def request_merge(args, settings, pr):
     """Reserve the merge, and take it back when the PR moved to another base.
 
@@ -342,6 +369,8 @@ def request_merge(args, settings, pr):
         gh("pr", "merge", str(args.number), "--repo", args.repo, "--disable-auto")
         write_status(args.repo, args.sha, DESCRIPTION)
         sys.exit(f"#{args.number} moved from {pr['base']} to {base}; nothing is reserved")
+    if pr["on_hold"]:
+        write_hold(args.repo, args.number, False)
     return True
 
 
@@ -351,7 +380,9 @@ def reviewed(args):
     default = settings["defaultBranchRef"]["name"]
     missing = branch_missing(args.repo, settings, pr["base"])
     marked = not missing or not branch_missing(args.repo, settings, default)
-    reserved = pr["reserved"]
+    if args.no_reserve:
+        take_back(args.repo, pr)
+    reserved = pr["reserved"] and not args.no_reserve
     if not missing and not reserved and not args.no_reserve:
         reserved = request_merge(args, settings, pr)
     if marked:
@@ -369,12 +400,23 @@ def reserve(args):
     pr = open_at(args.repo, args.number, args.sha)
     missing = branch_missing(args.repo, settings, pr["base"])
     if missing:
-        return {"gated": False, "missing_settings": missing, "reserved": False}
+        return {"gated": False, "missing_settings": missing, "reserved": False, "why": "not gated"}
     if not pr["reviewed"]:
         sys.exit(f"{args.sha} has no {CONTEXT} status")
-    reserved = pr["reserved"] or request_merge(args, settings, pr)
-    write_status(args.repo, args.sha, DESCRIPTION)
-    return {"gated": True, "missing_settings": [], "reserved": reserved}
+    requested = not pr["reserved"] and request_merge(args, settings, pr)
+    if requested or pr["held"]:
+        write_status(args.repo, args.sha, DESCRIPTION)
+    reserved = pr["reserved"] or requested
+    why = None if reserved else "draft" if "draft" in pr["lacks"] else "taken back"
+    return {"gated": True, "missing_settings": [], "reserved": reserved, "why": why}
+
+
+def hold(args):
+    pr = load_pr(args.repo, args.number)
+    if pr["state"] != "OPEN":
+        sys.exit(f"#{args.number} is {pr['state'].lower()}")
+    take_back(args.repo, pr)
+    return {"reserved": False, "was_reserved": pr["reserved"]}
 
 
 def carry_over(repo, number, head, base):
@@ -451,10 +493,12 @@ def arguments(argv=None):
         added = command(name, handler)
         added.add_argument("number", type=int)
         added.add_argument("--sha", required=True)
-        added.add_argument("--again", action="store_true")
         added.add_argument("--method", choices=("merge", "squash", "rebase"))
+        either = added.add_mutually_exclusive_group()
+        either.add_argument("--again", action="store_true")
         if name == "reviewed":
-            added.add_argument("--no-reserve", action="store_true")
+            either.add_argument("--no-reserve", action="store_true")
+    command("hold", hold).add_argument("number", type=int)
     added = command("advance", advance)
     added.add_argument("--unreserved", action="store_true")
     added.add_argument("numbers", type=int, nargs="+")
