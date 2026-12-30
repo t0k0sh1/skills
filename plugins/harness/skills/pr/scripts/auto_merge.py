@@ -22,7 +22,9 @@ can be repeated.
 
 `advance` merges the base branch into the one of the given pull requests that is
 next, and only when nothing else is missing, so that the others are not updated
-again after every merge. It also finishes an update that was cut off.
+again after every merge. It also finishes an update that was cut off. Run it
+inside a clone of the repository: the review is carried over only when the new
+commit is exactly what Git makes of the merge.
 """
 
 import argparse
@@ -63,6 +65,10 @@ query($owner: String!, $name: String!, $number: Int!) {
     pullRequest(number: $number) {
       id number state isDraft headRefOid baseRefName mergeable reviewDecision
       autoMergeRequest { enabledAt }
+      timelineItems(last: 1, itemTypes: [
+        AUTO_MERGE_ENABLED_EVENT, AUTO_SQUASH_ENABLED_EVENT, AUTO_REBASE_ENABLED_EVENT,
+        AUTO_MERGE_DISABLED_EVENT
+      ]) { nodes { __typename } }
       commits(last: 1) { nodes { commit { oid statusCheckRollup { id } } } }
     }
   }
@@ -89,14 +95,18 @@ __typename
 """
 
 
-def gh(*args, payload=None):
-    result = subprocess.run(
-        ["gh", *args],
+def run(*command, payload=None):
+    return subprocess.run(
+        command,
         input=None if payload is None else json.dumps(payload),
         capture_output=True,
         text=True,
         check=False,
     )
+
+
+def gh(*args, payload=None):
+    result = run("gh", *args, payload=payload)
     if result.returncode != 0:
         sys.exit(f"gh {' '.join(args[:3])} failed: {result.stderr.strip()}")
     return result.stdout
@@ -148,7 +158,14 @@ def missing_settings(auto_merge_allowed, rules):
 
 def branch_missing(repo, settings, branch):
     path = f"repos/{repo}/rules/branches/{quote(branch, safe='')}?per_page=100"
-    pages = gh_json("api", "--paginate", "--slurp", path)
+    result = run("gh", "api", "--paginate", "--slurp", path)
+    if result.returncode == 0:
+        pages = json.loads(result.stdout)
+    elif "HTTP 403" in result.stderr:
+        # The plan of a private repository can leave rulesets out.
+        pages = []
+    else:
+        sys.exit(f"reading the rules of {branch} failed: {result.stderr.strip()}")
     return missing_settings(settings["autoMergeAllowed"], [r for page in pages for r in page])
 
 
@@ -198,6 +215,9 @@ def summary(pr, contexts, threads, now):
         "head": pr["headRefOid"],
         "base": pr["baseRefName"],
         "reserved": pr["autoMergeRequest"] is not None,
+        "taken_back": any(
+            e["__typename"] == "AutoMergeDisabledEvent" for e in pr["timelineItems"]["nodes"]
+        ),
         "reviewed": reviewed,
         "held": held,
         "reviewed_for": int((now - since).total_seconds()),
@@ -254,8 +274,20 @@ def is_reviewed_commit(repo, sha):
     )
 
 
+def clean_merge_tree(first, second):
+    """The tree of the merge as Git makes it, or None on a conflict or without the commits."""
+    if run("git", "fetch", "--quiet", "origin", first, second).returncode != 0:
+        return None
+    result = run("git", "merge-tree", "--write-tree", first, second)
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
 def only_took_in_base(repo, sha, base):
-    """Whether GitHub made this commit by merging the base into a reviewed one."""
+    """Whether GitHub made this commit by merging the base into a reviewed one.
+
+    A conflict resolved on the website is committed by GitHub too, with whatever
+    was typed there, so the content has to be that of the plain merge.
+    """
     commit = gh_json("api", f"repos/{repo}/commits/{sha}")
     parents = [p["sha"] for p in commit["parents"]]
     signed = commit["commit"]["verification"]["verified"]
@@ -264,7 +296,11 @@ def only_took_in_base(repo, sha, base):
         return False
     path = f"repos/{repo}/compare/{parents[1]}...{quote(base, safe='')}"
     in_base = gh("api", path, "--jq", ".status").strip() in ("identical", "ahead")
-    return in_base and is_reviewed_commit(repo, parents[0])
+    return (
+        in_base
+        and is_reviewed_commit(repo, parents[0])
+        and clean_merge_tree(*parents) == commit["commit"]["tree"]["sha"]
+    )
 
 
 def gate(args):
@@ -290,8 +326,11 @@ def open_at(repo, number, sha):
 
 
 def request_merge(args, settings, pr):
-    """Reserve the merge, and take it back when the PR moved to another base."""
-    if "draft" in pr["lacks"]:
+    """Reserve the merge, and take it back when the PR moved to another base.
+
+    Somebody who took a reservation back wants to decide on the merge.
+    """
+    if "draft" in pr["lacks"] or pr["taken_back"]:
         return False
     if pr["reviewed"] and not pr["held"]:
         write_status(args.repo, args.sha, HELD, "pending")

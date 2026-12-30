@@ -1,6 +1,7 @@
 """Test when auto_merge.py hands a pull request to GitHub and which one it updates next."""
 
 import importlib.util
+import json
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
@@ -53,7 +54,13 @@ def review_status(state="SUCCESS", description=""):
 
 
 def pull_request(
-    *contexts, draft=False, resolved=(), mergeable="MERGEABLE", decision=None, base="main"
+    *contexts,
+    draft=False,
+    resolved=(),
+    mergeable="MERGEABLE",
+    decision=None,
+    base="main",
+    events=(),
 ):
     pr = {
         "id": "PR_1",
@@ -65,6 +72,7 @@ def pull_request(
         "mergeable": mergeable,
         "reviewDecision": decision,
         "autoMergeRequest": None,
+        "timelineItems": {"nodes": [{"__typename": e} for e in events]},
     }
     return auto_merge.summary(pr, contexts, [{"isResolved": r} for r in resolved], NOW)
 
@@ -91,19 +99,28 @@ class GateTest(unittest.TestCase):
         self.assertEqual(len(auto_merge.missing_settings(True, [])), 2)
 
     def test_the_required_status_is_seen_while_auto_merge_is_off(self):
-        with mock.patch.object(auto_merge, "gh_json", lambda *_: [rules()]):
-            missing = auto_merge.branch_missing("o/r", {"autoMergeAllowed": False}, "main")
-        self.assertEqual(missing, ["auto-merge is not allowed"])
+        self.assertEqual(self.missing(0, json.dumps([rules()])), ["auto-merge is not allowed"])
+
+    def test_a_repository_without_rulesets_is_not_gated(self):
+        self.assertEqual(len(self.missing(1, "", "gh: Upgrade to GitHub Pro (HTTP 403)")), 3)
+        with self.assertRaises(SystemExit):
+            self.missing(1, "", "gh: Bad Gateway (HTTP 502)")
+
+    def missing(self, code, stdout, stderr=""):
+        answer = mock.Mock(returncode=code, stdout=stdout, stderr=stderr)
+        with mock.patch.object(auto_merge, "run", lambda *_: answer):
+            return auto_merge.branch_missing("o/r", {"autoMergeAllowed": False}, "main")
 
 
 class WriteTest(unittest.TestCase):
     def write(
         self, name, *extra, checks=(), gated=("main",), base="main", sha="abc", draft=False,
+        events=(),
         moved_to=None,
     ):  # fmt: skip
         """Run a command, and list its writes in order."""
         writes = []
-        pr = pull_request(*checks, draft=draft, base=base)
+        pr = pull_request(*checks, draft=draft, base=base, events=events)
         settings = {
             "autoMergeAllowed": True,
             "viewerDefaultMergeMethod": "MERGE",
@@ -163,6 +180,10 @@ class WriteTest(unittest.TestCase):
         self.assertEqual(self.write("reviewed", "--no-reserve")[1], [("success", "abc")])
         self.assertEqual(self.write("reviewed", draft=True)[1], [("success", "abc")])
 
+    def test_a_reservation_that_somebody_took_back_stays_so(self):
+        _, writes = self.write("reviewed", events=["AutoMergeDisabledEvent"])
+        self.assertEqual(writes, [("success", "abc")])
+
     def test_a_push_after_the_review_is_refused(self):
         with self.assertRaises(SystemExit):
             self.write("reviewed", sha="old")
@@ -212,7 +233,8 @@ class ChooseTest(unittest.TestCase):
 
 class CarryOverTest(unittest.TestCase):
     def took_in_base(self, parents=("old", "base"), committer="web-flow", **fields):
-        answers = {"verified": True, "compared": "ahead", "reviewed": "success", **fields}
+        answers = {"verified": True, "compared": "ahead", "reviewed": "success", "tree": "clean"}
+        answers.update(fields)
 
         def gh_json(_, path):
             if path.endswith("/status?per_page=100"):
@@ -221,11 +243,17 @@ class CarryOverTest(unittest.TestCase):
             return {
                 "parents": [{"sha": p} for p in parents],
                 "committer": {"login": committer},
-                "commit": {"verification": {"verified": answers["verified"]}},
+                "commit": {
+                    "verification": {"verified": answers["verified"]},
+                    "tree": {"sha": answers["tree"]},
+                },
             }
 
         with mock.patch.multiple(
-            auto_merge, gh_json=gh_json, gh=lambda *_: answers["compared"] + "\n"
+            auto_merge,
+            gh_json=gh_json,
+            gh=lambda *_: answers["compared"] + "\n",
+            clean_merge_tree=lambda *_: "clean",
         ):
             return auto_merge.only_took_in_base("o/r", "new", "main")
 
@@ -234,6 +262,9 @@ class CarryOverTest(unittest.TestCase):
         self.assertFalse(self.took_in_base(parents=("old",)))
         self.assertFalse(self.took_in_base(committer="me"))
         self.assertFalse(self.took_in_base(verified=False))
+
+    def test_a_conflict_resolved_on_the_website_is_not_the_plain_merge(self):
+        self.assertFalse(self.took_in_base(tree="edited"))
 
     def test_a_merge_of_something_that_is_not_in_the_base(self):
         for compared in ("behind", "diverged"):
