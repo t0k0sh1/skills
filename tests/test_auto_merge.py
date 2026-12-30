@@ -61,6 +61,8 @@ def pull_request(
     decision=None,
     base="main",
     events=(),
+    body="",
+    reserved=False,
 ):
     pr = {
         "id": "PR_1",
@@ -71,8 +73,11 @@ def pull_request(
         "baseRefName": base,
         "mergeable": mergeable,
         "reviewDecision": decision,
-        "autoMergeRequest": None,
-        "timelineItems": {"nodes": [{"__typename": e} for e in events]},
+        "body": body,
+        "autoMergeRequest": {"enabledAt": "2026-01-01T00:00:00Z"} if reserved else None,
+        "timelineItems": {
+            "nodes": [{"__typename": e, "createdAt": "2026-01-01T00:05:00Z"} for e in events]
+        },
     }
     return auto_merge.summary(pr, contexts, [{"isResolved": r} for r in resolved], NOW)
 
@@ -116,11 +121,15 @@ class WriteTest(unittest.TestCase):
     def write(
         self, name, *extra, checks=(), gated=("main",), base="main", sha="abc", draft=False,
         events=(),
+        body="",
+        reserved=False,
         moved_to=None,
     ):  # fmt: skip
         """Run a command, and list its writes in order."""
         writes = []
-        pr = pull_request(*checks, draft=draft, base=base, events=events)
+        pr = pull_request(
+            *checks, draft=draft, base=base, events=events, body=body, reserved=reserved
+        )
         settings = {
             "autoMergeAllowed": True,
             "viewerDefaultMergeMethod": "MERGE",
@@ -130,14 +139,20 @@ class WriteTest(unittest.TestCase):
             auto_merge,
             load_repo=lambda _: settings,
             load_pr=lambda *_: pr,
-            gh_json=lambda *_: {"base": {"ref": moved_to or base}},
+            gh_json=lambda *_: {"base": {"ref": moved_to or base}, "body": body},
             branch_missing=lambda _repo, _settings, branch: [] if branch in gated else ["x"],
             graphql=lambda _, **v: writes.append(("reserve", v["sha"], v["method"])),
             gh=lambda *args, payload=None: writes.append(
-                (payload["state"], args[3].split("/")[-1]) if payload else args[-1]
+                args[-1]
+                if payload is None
+                else ("body", payload["body"])
+                if "body" in payload
+                else (payload["state"], args[3].split("/")[-1])
             ),
         ):
-            args = auto_merge.arguments([name, "--repo", "o/r", "1", "--sha", sha, *extra])
+            args = auto_merge.arguments(
+                [name, "--repo", "o/r", "1", *([] if name == "hold" else ["--sha", sha]), *extra]
+            )
             self.writes = writes
             result = args.handler(args)
         return result, writes
@@ -189,6 +204,49 @@ class WriteTest(unittest.TestCase):
             "reserve", "--again", events=["AutoMergeDisabledEvent"], checks=[review_status()]
         )
         self.assertIn(("reserve", "abc", "MERGE"), writes)
+
+    def test_a_reservation_goes_before_the_status_when_another_pr_comes_first(self):
+        _, writes = self.write("hold", body="Text", reserved=True)
+        self.assertRegex(writes[0][1], r"^Text\n\n<!-- merge-on-hold \S+Z -->\n$")
+        self.assertEqual(writes[1:], ["--disable-auto"])
+        result, writes = self.write("reviewed", "--hold", body="Text", reserved=True)
+        self.assertEqual(writes[1:], ["--disable-auto", ("success", "abc")])
+        self.assertFalse(result["reserved"])
+
+    def test_a_reservation_that_a_person_made_is_left_alone(self):
+        result, writes = self.write("reviewed", "--no-reserve", reserved=True)
+        self.assertEqual((result["reserved"], writes), (True, [("success", "abc")]))
+        _, writes = self.write("reviewed", "--hold", reserved=True, gated=())
+        self.assertEqual(writes, [])
+
+    def test_a_pr_on_hold_is_reserved_when_its_turn_comes(self):
+        result, writes = self.write(
+            "reserve",
+            checks=[review_status()],
+            events=["AutoMergeDisabledEvent"],
+            body="Text\n\n<!-- merge-on-hold 2026-01-01T00:04:58Z -->\n",
+        )
+        self.assertTrue(result["reserved"])
+        self.assertEqual(
+            writes,
+            [("pending", "abc"), ("reserve", "abc", "MERGE"), ("body", "Text"), ("success", "abc")],
+        )
+
+    def test_a_cancellation_that_is_not_the_hold_is_somebody_elses(self):
+        for body in (
+            "Text",
+            "Text\n\n<!-- merge-on-hold 2025-12-31T00:00:00Z -->",
+            "It writes `<!-- merge-on-hold 2026-01-01T00:05:00Z -->` to the body.",
+            "<!-- merge-on-hold later -->",
+        ):
+            pr = pull_request(events=["AutoMergeDisabledEvent"], body=body)
+            self.assertEqual((pr["on_hold"], pr["taken_back"]), (False, True))
+
+    def test_nothing_is_written_when_a_reservation_is_not_made(self):
+        taken = self.write("reserve", checks=[review_status()], events=["AutoMergeDisabledEvent"])
+        draft = self.write("reserve", checks=[review_status()], draft=True)
+        self.assertEqual((taken[0]["why"], taken[1]), ("taken back", []))
+        self.assertEqual((draft[0]["why"], draft[1]), ("draft", []))
 
     def test_a_push_after_the_review_is_refused(self):
         with self.assertRaises(SystemExit):
