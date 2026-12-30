@@ -26,9 +26,10 @@ A worktree is **free** when no entry in `Workers` names it. A PR or issue is **t
 
 **Gated.** `Gated` is `yes` when GitHub merges by its own rules: the default branch requires the `reviewed` status, resolved conversations, and usually a branch that is up to date. `auto_merge.py` is `../pr/scripts/auto_merge.py`. Then, in addition to the rest of this file:
 
-- Wherever a `burndown-reviewed` marker is written for a head, by a worker or in the session, the status goes on that commit too, right after the push and the body: `python3 <auto_merge.py> reviewed --repo <owner>/<repo> <number> --sha <head> --no-reserve`. Never without the marker's conditions.
-- A PR that has only `behind_base` in `fix` is not a worker task, because each merge puts all the others behind again. When step 3 of **Pass** finds nothing to merge and step 2 holds up nothing, run `python3 <auto_merge.py> advance --repo <owner>/<repo> --burndown` once. It takes the default branch into the one PR that is next; record its new head SHA from `updated`. When `updated.marked` is false, that PR waits for a person.
-- `blocked_by_branch_rule` on a reviewed PR usually means that the status is missing on its head: set it as above when the marker names that head.
+- Wherever a `burndown-reviewed` marker is written for a head, by a worker or in the session, the status goes on that commit too, right after the push and the body: `python3 <auto_merge.py> reviewed --repo <owner>/<repo> <number> --sha <head> --no-reserve`. Never without the marker's conditions. A session can end between the two: whenever `burndown.py pr` shows a marker for the present head but `pr.reviewed_status` false, set the status before you act on the gate.
+- A PR that has only `behind_base` in `fix` is not a worker task, because each merge puts all the others behind again. When step 3 of **Pass** finds nothing to merge and step 2 holds up nothing, run `python3 <auto_merge.py> advance --repo <owner>/<repo> --unreserved <number>...` once, with the `Open PRs` that are not taken, do not wait for a person, and have an issue in scope or are reverts. It takes the default branch into the one PR that is next; record the new head SHAs from `updated` and `finished`. When `updated.marked` is false, that PR waits for a person, and so does one in `stalled`.
+- A head SHA that differs from the recorded one is no push by somebody else when `foreign_commits` is empty and the head has the status, or `advance` with that number lists it in `finished`: a session ended before it recorded the update. Record the new SHA.
+- A revert is reviewed like any other change before it gets the marker and the status: see **Revert** in `worker.md`.
 
 ## Pass
 

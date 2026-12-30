@@ -2,6 +2,7 @@
 
 import importlib.util
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -37,41 +38,48 @@ def check(conclusion, at="2026-01-01T00:00:00Z", name="test"):
     }
 
 
-def review_status(state="SUCCESS"):
+NOW = datetime(2026, 1, 1, 0, 10, tzinfo=timezone.utc)
+
+
+def review_status(state="SUCCESS", description=""):
     return {
         "__typename": "StatusContext",
         "context": "reviewed",
         "state": state,
+        "description": description,
         "createdAt": "2026-01-01T00:00:00Z",
         "isRequired": True,
     }
 
 
-def pull_request(*checks, draft=False, resolved=(), mergeable="MERGEABLE", state="OPEN"):
-    rollup = {"contexts": {"nodes": list(checks)}}
-    return {
+def pull_request(
+    *contexts, draft=False, resolved=(), mergeable="MERGEABLE", decision=None, base="main"
+):
+    pr = {
         "id": "PR_1",
         "number": 1,
-        "state": state,
+        "state": "OPEN",
         "isDraft": draft,
         "headRefOid": "abc",
-        "baseRefName": "main",
+        "baseRefName": base,
         "mergeable": mergeable,
+        "reviewDecision": decision,
         "autoMergeRequest": None,
-        "reviewThreads": {
-            "totalCount": len(resolved),
-            "nodes": [{"isResolved": r} for r in resolved],
-        },
-        "commits": {"nodes": [{"commit": {"oid": "abc", "statusCheckRollup": rollup}}]},
     }
+    return auto_merge.summary(pr, contexts, [{"isResolved": r} for r in resolved], NOW)
 
 
 def lacks(*args, **fields):
-    return auto_merge.summary(pull_request(*args, **fields))["lacks"]
+    return pull_request(*args, **fields)["lacks"]
 
 
-def candidate(number, behind=True, lacks=()):
-    return {"number": number, "behind": behind, "lacks": list(lacks)}
+def candidate(number, behind=True, lacks=(), reviewed_for=60):
+    return {
+        "number": number,
+        "behind": behind,
+        "lacks": list(lacks),
+        "reviewed_for": reviewed_for,
+    }
 
 
 class GateTest(unittest.TestCase):
@@ -82,13 +90,20 @@ class GateTest(unittest.TestCase):
         self.assertEqual(len(auto_merge.missing_settings(True, rules(conversations=False))), 1)
         self.assertEqual(len(auto_merge.missing_settings(True, [])), 2)
 
+    def test_the_required_status_is_seen_while_auto_merge_is_off(self):
+        with mock.patch.object(auto_merge, "gh_json", lambda *_: [rules()]):
+            missing = auto_merge.branch_missing("o/r", {"autoMergeAllowed": False}, "main")
+        self.assertEqual(missing, ["auto-merge is not allowed"])
+
 
 class WriteTest(unittest.TestCase):
-    def write(self, name, *extra, checks=(), gated=("main",), base="main", sha="abc", draft=False):
+    def write(
+        self, name, *extra, checks=(), gated=("main",), base="main", sha="abc", draft=False,
+        moved_to=None,
+    ):  # fmt: skip
         """Run a command, and list its writes in order."""
         writes = []
-        pr = pull_request(*checks, draft=draft)
-        pr["baseRefName"] = base
+        pr = pull_request(*checks, draft=draft, base=base)
         settings = {
             "autoMergeAllowed": True,
             "viewerDefaultMergeMethod": "MERGE",
@@ -97,12 +112,16 @@ class WriteTest(unittest.TestCase):
         with mock.patch.multiple(
             auto_merge,
             load_repo=lambda _: settings,
-            load_pr=lambda *_: auto_merge.summary(pr),
+            load_pr=lambda *_: pr,
+            gh_json=lambda *_: {"base": {"ref": moved_to or base}},
             branch_missing=lambda _repo, _settings, branch: [] if branch in gated else ["x"],
             graphql=lambda _, **v: writes.append(("reserve", v["sha"], v["method"])),
-            gh=lambda *args, payload: writes.append((payload["state"], args[3].split("/")[-1])),
+            gh=lambda *args, payload=None: writes.append(
+                (payload["state"], args[3].split("/")[-1]) if payload else args[-1]
+            ),
         ):
             args = auto_merge.arguments([name, "--repo", "o/r", "1", "--sha", sha, *extra])
+            self.writes = writes
             result = args.handler(args)
         return result, writes
 
@@ -121,6 +140,16 @@ class WriteTest(unittest.TestCase):
         self.assertEqual(
             writes, [("pending", "abc"), ("reserve", "abc", "SQUASH"), ("success", "abc")]
         )
+
+    def test_a_run_that_was_cut_off_while_reserving_can_be_repeated(self):
+        held = review_status("PENDING", auto_merge.HELD)
+        _, writes = self.write("reserve", checks=[held])
+        self.assertEqual(writes, [("reserve", "abc", "MERGE"), ("success", "abc")])
+
+    def test_a_reservation_is_taken_back_when_the_base_changed_meanwhile(self):
+        with self.assertRaises(SystemExit):
+            self.write("reviewed", moved_to="other")
+        self.assertEqual(self.writes, [("reserve", "abc", "MERGE"), "--disable-auto"])
 
     def test_an_unreviewed_commit_is_not_reserved(self):
         with self.assertRaises(SystemExit):
@@ -150,6 +179,12 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(lacks(*ok, draft=True), ["draft"])
         self.assertEqual(lacks(check("FAILURE"), review_status()), ["checks_failing"])
 
+    def test_a_missing_or_refused_approval(self):
+        ok = (check("SUCCESS"), review_status())
+        for decision in ("REVIEW_REQUIRED", "CHANGES_REQUESTED"):
+            self.assertEqual(lacks(*ok, decision=decision), ["approval"])
+        self.assertEqual(lacks(*ok, decision="APPROVED"), [])
+
     def test_a_rerun_replaces_the_failure(self):
         rerun = check("SUCCESS", at="2026-01-02T00:00:00Z")
         self.assertEqual(lacks(rerun, check("FAILURE"), review_status()), [])
@@ -167,8 +202,45 @@ class ChooseTest(unittest.TestCase):
         prs = [candidate(1, behind=False, lacks=["unresolved_threads"]), candidate(2)]
         self.assertEqual(auto_merge.choose(prs), (prs[1], None))
 
+    def test_a_pr_that_never_merges_does_not_hold_up_the_others(self):
+        prs = [candidate(1, behind=False, reviewed_for=4000), candidate(2)]
+        self.assertEqual(auto_merge.choose(prs), (prs[1], None))
+
     def test_nothing_to_do(self):
         self.assertEqual(auto_merge.choose([]), (None, None))
+
+
+class CarryOverTest(unittest.TestCase):
+    def took_in_base(self, parents=("old", "base"), committer="web-flow", **fields):
+        answers = {"verified": True, "compared": "ahead", "reviewed": "success", **fields}
+
+        def gh_json(_, path):
+            if path.endswith("/status?per_page=100"):
+                self.assertIn("/old/", path)
+                return {"statuses": [{"context": "reviewed", "state": answers["reviewed"]}]}
+            return {
+                "parents": [{"sha": p} for p in parents],
+                "committer": {"login": committer},
+                "commit": {"verification": {"verified": answers["verified"]}},
+            }
+
+        with mock.patch.multiple(
+            auto_merge, gh_json=gh_json, gh=lambda *_: answers["compared"] + "\n"
+        ):
+            return auto_merge.only_took_in_base("o/r", "new", "main")
+
+    def test_the_review_follows_only_a_merge_of_the_base_by_github(self):
+        self.assertTrue(self.took_in_base())
+        self.assertFalse(self.took_in_base(parents=("old",)))
+        self.assertFalse(self.took_in_base(committer="me"))
+        self.assertFalse(self.took_in_base(verified=False))
+
+    def test_a_merge_of_something_that_is_not_in_the_base(self):
+        for compared in ("behind", "diverged"):
+            self.assertFalse(self.took_in_base(compared=compared))
+
+    def test_a_commit_before_that_was_not_reviewed(self):
+        self.assertFalse(self.took_in_base(reviewed="failure"))
 
 
 if __name__ == "__main__":

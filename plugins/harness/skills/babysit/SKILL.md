@@ -47,9 +47,9 @@ Reviewing the change and creating its PR belong to `pr`; the watch starts from a
 
 ## All
 
-For a session that only looks after PRs, while other sessions develop and open them with `/harness:pr`. It reviews no PR as a whole. `all except <number>...` leaves those PRs out: never push to, comment on, or reserve them.
+For a session that only looks after PRs, while other sessions develop and open them with `/harness:pr`. It reviews no PR as a whole. `all except <number>...` leaves those PRs out: never push to, comment on, or reserve them, and never pass them to `auto_merge.py`.
 
 1. If a babysit watch is running in this session, say so and stop.
 2. Create the worktree `<main checkout>/.claude/worktrees/babysit` if it is missing: `git worktree add --detach <path> origin/<default branch>`, after a fetch. If `.claude/worktrees/` is not ignored, add it to `<git common dir>/info/exclude`. If the worktree exists and is not clean, or another session may be using it, ask the user. Run `cd <path>` as a command of its own, and then `pwd`; if that does not print the worktree, stop and tell the user to start the session in the main checkout.
 3. Run the `loop` skill with no interval and this prompt, filled in: `Watch all PRs of <owner>/<repo> except #<number>, ... in <worktree>: read <absolute path of watch.md> and run one pass.` Without exceptions, leave out `except`.
-4. Tell the user which PRs are watched now, that PRs opened later join by themselves, that a draft or one named after `except` is left alone, whether GitHub merges them (`auto_merge.py state` on one of them; name its `missing_settings` when it does not), and that `/harness:babysit off` ends it.
+4. Tell the user which PRs are watched now, that PRs opened later join by themselves, that a draft or one named after `except` is left alone, whether GitHub merges them (`auto_merge.py gate --repo <owner>/<repo>`; name its `missing_settings` when it does not), and that `/harness:babysit off` ends it.

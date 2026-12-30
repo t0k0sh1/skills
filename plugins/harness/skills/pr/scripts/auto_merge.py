@@ -2,21 +2,27 @@
 """Hand pull requests to GitHub's auto-merge, in repositories set up for it.
 
 Usage:
+  auto_merge.py gate --repo OWNER/NAME
   auto_merge.py state --repo OWNER/NAME NUMBER
   auto_merge.py reviewed --repo OWNER/NAME NUMBER --sha SHA [--no-reserve]
   auto_merge.py reserve --repo OWNER/NAME NUMBER --sha SHA [--method merge|squash|rebase]
-  auto_merge.py advance --repo OWNER/NAME [--burndown]
+  auto_merge.py advance --repo OWNER/NAME [--unreserved] NUMBER...
 
 A branch is gated when the repository allows auto-merge and a rule on the branch
 requires both the `reviewed` status and resolved conversations. Without a gate
 nothing is written: reserving a merge that nothing holds up merges at once.
 
-`state` only reads. `reviewed` records that the commit SHA was reviewed and
-reserves the merge. `reserve` reserves it for a commit that has the status. The
-status is always set after the reservation, so that GitHub does the merge: when
-nothing is missing, `gh pr merge --auto` would merge by itself. `advance` merges the base branch
-into the one pull request that is next, and only when nothing else is missing,
-so that the others are not updated again after every merge.
+`gate` (for the default branch) and `state` only read. `reviewed` records that
+the commit SHA was reviewed and reserves the merge. `reserve` reserves it for a
+commit that has the status. The status is always set after the reservation, so
+that GitHub does the merge: when nothing is missing, `gh pr merge --auto` would
+merge by itself. While a commit waits for that, its status is pending with the
+description HELD, which still counts as reviewed, so that a run that was cut off
+can be repeated.
+
+`advance` merges the base branch into the one of the given pull requests that is
+next, and only when nothing else is missing, so that the others are not updated
+again after every merge. It also finishes an update that was cut off.
 """
 
 import argparse
@@ -24,12 +30,15 @@ import json
 import subprocess
 import sys
 import time
+from datetime import datetime, timezone
+from urllib.parse import quote
 
 CONTEXT = "reviewed"
 DESCRIPTION = "Reviewed by the harness plugin"
-BURNDOWN = "burndown/"
+HELD = "Reviewed; held back until the merge is reserved"
 PASSED = {"SUCCESS", "NEUTRAL", "SKIPPED"}
 UPDATE_TRIES = 20
+STALLED_SECONDS = 3600
 
 REPO_QUERY = """
 query($owner: String!, $name: String!) {
@@ -52,23 +61,31 @@ PR_QUERY = """
 query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
-      id number state isDraft headRefOid baseRefName mergeable
+      id number state isDraft headRefOid baseRefName mergeable reviewDecision
       autoMergeRequest { enabledAt }
-      reviewThreads(first: 100) { totalCount nodes { isResolved } }
-      commits(last: 1) { nodes { commit { oid statusCheckRollup {
-        contexts(first: 100) { nodes {
-          __typename
-          ... on CheckRun {
-            name status conclusion startedAt isRequired(pullRequestNumber: $number)
-          }
-          ... on StatusContext {
-            context state createdAt isRequired(pullRequestNumber: $number)
-          }
-        } }
-      } } } }
+      commits(last: 1) { nodes { commit { oid statusCheckRollup { id } } } }
     }
   }
 }
+"""
+
+PAGE_QUERY = """
+query($id: ID!, $after: String) {
+  node(id: $id) {
+    ... on %s {
+      page: %s(first: 100, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes { %s }
+      }
+    }
+  }
+}
+"""
+
+CONTEXTS = """
+__typename
+... on CheckRun { name conclusion startedAt isRequired(pullRequestNumber: %d) }
+... on StatusContext { context state description createdAt isRequired(pullRequestNumber: %d) }
 """
 
 
@@ -85,9 +102,24 @@ def gh(*args, payload=None):
     return result.stdout
 
 
+def gh_json(*args):
+    return json.loads(gh(*args))
+
+
 def graphql(query, **variables):
     payload = {"query": query, "variables": variables}
     return json.loads(gh("api", "graphql", "--input", "-", payload=payload))["data"]
+
+
+def connection(node_id, kind, field, selection):
+    nodes, after = [], None
+    while True:
+        query = PAGE_QUERY % (kind, field, selection)
+        page = graphql(query, id=node_id, after=after)["node"]["page"]
+        nodes += page["nodes"]
+        if not page["pageInfo"]["hasNextPage"]:
+            return nodes
+        after = page["pageInfo"]["endCursor"]
 
 
 def load_repo(repo):
@@ -115,12 +147,13 @@ def missing_settings(auto_merge_allowed, rules):
 
 
 def branch_missing(repo, settings, branch):
-    if not settings["autoMergeAllowed"]:
-        return missing_settings(False, [])
-    pages = json.loads(
-        gh("api", "--paginate", "--slurp", f"repos/{repo}/rules/branches/{branch}?per_page=100")
-    )
-    return missing_settings(True, [rule for page in pages for rule in page])
+    path = f"repos/{repo}/rules/branches/{quote(branch, safe='')}?per_page=100"
+    pages = gh_json("api", "--paginate", "--slurp", path)
+    return missing_settings(settings["autoMergeAllowed"], [r for page in pages for r in page])
+
+
+def parse_time(value):
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
 def latest_checks(nodes):
@@ -128,36 +161,36 @@ def latest_checks(nodes):
     latest = {}
     for node in nodes:
         run = node["__typename"] == "CheckRun"
-        if not node["isRequired"]:
+        if (not run and node["context"] == CONTEXT) or not node["isRequired"]:
             continue
-        name = node["name"] if run else node["context"]
         at = (node["startedAt"] if run else node["createdAt"]) or "9999"
         state = (node["conclusion"] or "PENDING") if run else node["state"]
-        key = (run, name)
+        key = (run, node["name"] if run else node["context"])
         if key not in latest or at >= latest[key][0]:
             latest[key] = (at, state)
     return {key: state for key, (_, state) in latest.items()}
 
 
-def summary(pr):
+def summary(pr, contexts, threads, now):
     """What a pull request still lacks, the update from its base left out."""
-    commit = pr["commits"]["nodes"][0]["commit"]
-    rollup = commit["statusCheckRollup"]
-    checks = latest_checks(rollup["contexts"]["nodes"] if rollup else [])
-    reviewed = checks.pop((False, CONTEXT), None) == "SUCCESS"
-    threads = pr["reviewThreads"]
-    unresolved = sum(not t["isResolved"] for t in threads["nodes"])
+    status = next((c for c in contexts if c.get("context") == CONTEXT), None)
+    held = bool(status) and status["state"] == "PENDING" and status["description"] == HELD
+    reviewed = held or (bool(status) and status["state"] == "SUCCESS")
     lacks = []
     if pr["isDraft"]:
         lacks.append("draft")
     if not reviewed:
         lacks.append("not_reviewed")
-    if unresolved or threads["totalCount"] > len(threads["nodes"]):
+    if not all(t["isResolved"] for t in threads):
         lacks.append("unresolved_threads")
     if pr["mergeable"] == "CONFLICTING":
         lacks.append("conflict")
-    if any(state not in PASSED | {"PENDING", "EXPECTED"} for state in checks.values()):
+    if pr["reviewDecision"] in ("REVIEW_REQUIRED", "CHANGES_REQUESTED"):
+        lacks.append("approval")
+    states = latest_checks(contexts).values()
+    if any(state not in PASSED | {"PENDING", "EXPECTED"} for state in states):
         lacks.append("checks_failing")
+    since = parse_time(status["createdAt"]) if reviewed else now
     return {
         "id": pr["id"],
         "number": pr["number"],
@@ -166,18 +199,29 @@ def summary(pr):
         "base": pr["baseRefName"],
         "reserved": pr["autoMergeRequest"] is not None,
         "reviewed": reviewed,
+        "held": held,
+        "reviewed_for": int((now - since).total_seconds()),
         "lacks": lacks,
     }
 
 
 def load_pr(repo, number):
     owner, name = repo.split("/", 1)
-    data = graphql(PR_QUERY, owner=owner, name=name, number=number)
-    return summary(data["repository"]["pullRequest"])
+    pr = graphql(PR_QUERY, owner=owner, name=name, number=number)["repository"]["pullRequest"]
+    commit = pr["commits"]["nodes"][0]["commit"]
+    if commit["oid"] != pr["headRefOid"]:
+        sys.exit(f"#{number} is being pushed to; run this again")
+    rollup = commit["statusCheckRollup"]
+    selection = CONTEXTS % (number, number)
+    contexts = (
+        connection(rollup["id"], "StatusCheckRollup", "contexts", selection) if rollup else []
+    )
+    threads = connection(pr["id"], "PullRequest", "reviewThreads", "isResolved")
+    return summary(pr, contexts, threads, datetime.now(timezone.utc))
 
 
 def behind(repo, pr):
-    path = f"repos/{repo}/compare/{pr['base']}...{pr['head']}"
+    path = f"repos/{repo}/compare/{quote(pr['base'], safe='')}...{pr['head']}"
     return int(gh("api", path, "--jq", ".behind_by")) > 0
 
 
@@ -185,18 +229,48 @@ def choose(prs):
     """The pull request to update, and the one that has to merge or fail before.
 
     `prs` are summaries with `behind`. One that lacks something is passed over,
-    so that a failure or an open question does not hold up the others.
+    and so is one that has not merged long after its review although nothing
+    seems to be missing, as when a required check never reports.
     """
     able = sorted((p for p in prs if not p["lacks"]), key=lambda p: p["number"])
-    current = [p for p in able if not p["behind"]]
+    current = [p for p in able if not p["behind"] and p["reviewed_for"] < STALLED_SECONDS]
     if current:
         return None, current[0]["number"]
-    return (able[0], None) if able else (None, None)
+    waiting = [p for p in able if p["behind"]]
+    return (waiting[0] if waiting else None), None
 
 
 def write_status(repo, sha, description, value="success"):
     payload = {"state": value, "context": CONTEXT, "description": description}
     gh("api", "-X", "POST", f"repos/{repo}/statuses/{sha}", "--input", "-", payload=payload)
+
+
+def is_reviewed_commit(repo, sha):
+    statuses = gh_json("api", f"repos/{repo}/commits/{sha}/status?per_page=100")["statuses"]
+    return any(
+        s["context"] == CONTEXT
+        and (s["state"] == "success" or (s["state"] == "pending" and s["description"] == HELD))
+        for s in statuses
+    )
+
+
+def only_took_in_base(repo, sha, base):
+    """Whether GitHub made this commit by merging the base into a reviewed one."""
+    commit = gh_json("api", f"repos/{repo}/commits/{sha}")
+    parents = [p["sha"] for p in commit["parents"]]
+    signed = commit["commit"]["verification"]["verified"]
+    by_github = signed and (commit["committer"] or {}).get("login") == "web-flow"
+    if len(parents) != 2 or not by_github:
+        return False
+    path = f"repos/{repo}/compare/{parents[1]}...{quote(base, safe='')}"
+    in_base = gh("api", path, "--jq", ".status").strip() in ("identical", "ahead")
+    return in_base and is_reviewed_commit(repo, parents[0])
+
+
+def gate(args):
+    settings = load_repo(args.repo)
+    missing = branch_missing(args.repo, settings, settings["defaultBranchRef"]["name"])
+    return {"gated": not missing, "missing_settings": missing}
 
 
 def state(args):
@@ -216,12 +290,17 @@ def open_at(repo, number, sha):
 
 
 def request_merge(args, settings, pr):
+    """Reserve the merge, and take it back when the PR moved to another base."""
     if "draft" in pr["lacks"]:
         return False
-    if pr["reviewed"]:
-        write_status(args.repo, args.sha, "Held back until the merge is reserved", "pending")
+    if pr["reviewed"] and not pr["held"]:
+        write_status(args.repo, args.sha, HELD, "pending")
     method = (args.method or settings["viewerDefaultMergeMethod"]).upper()
     graphql(RESERVE, id=pr["id"], sha=args.sha, method=method)
+    base = gh_json("api", f"repos/{args.repo}/pulls/{args.number}")["base"]["ref"]
+    if base != pr["base"]:
+        gh("pr", "merge", str(args.number), "--repo", args.repo, "--disable-auto")
+        sys.exit(f"#{args.number} moved from {pr['base']} to {base}; nothing is reserved")
     return True
 
 
@@ -248,38 +327,35 @@ def reserve(args):
     settings = load_repo(args.repo)
     pr = open_at(args.repo, args.number, args.sha)
     missing = branch_missing(args.repo, settings, pr["base"])
-    if not missing and not pr["reviewed"]:
+    if missing:
+        return {"gated": False, "missing_settings": missing, "reserved": False}
+    if not pr["reviewed"]:
         sys.exit(f"{args.sha} has no {CONTEXT} status")
-    reserved = not missing and pr["reserved"]
-    if not missing and not reserved and request_merge(args, settings, pr):
+    reserved = pr["reserved"] or request_merge(args, settings, pr)
+    if reserved:
         write_status(args.repo, args.sha, DESCRIPTION)
-        reserved = True
-    return {"gated": not missing, "missing_settings": missing, "reserved": reserved}
+    return {"gated": True, "missing_settings": [], "reserved": reserved}
 
 
-def update(repo, pr, base_sha):
+def carry_over(repo, number, head, base):
+    """Give the commit that only took the base in the status of the one before."""
+    marked = only_took_in_base(repo, head, base)
+    if marked:
+        write_status(repo, head, "Reviewed before the base was merged in")
+    return {"number": number, "head": head, "marked": marked}
+
+
+def update(repo, pr):
     """Merge the base in on GitHub, and carry the review over to that commit."""
-    number, old = pr["number"], pr["head"]
-    path = f"repos/{repo}/pulls/{number}"
-    payload = {"expected_head_sha": old}
+    path = f"repos/{repo}/pulls/{pr['number']}"
+    payload = {"expected_head_sha": pr["head"]}
     gh("api", "-X", "PUT", f"{path}/update-branch", "--input", "-", payload=payload)
     for _ in range(UPDATE_TRIES):
         time.sleep(1)
-        head = json.loads(gh("api", path))["head"]["sha"]
-        if head != old:
-            break
-    else:
-        sys.exit(f"GitHub has not updated #{number} yet; run this again")
-    commit = json.loads(gh("api", f"repos/{repo}/commits/{head}"))
-    parents = [p["sha"] for p in commit["parents"]]
-    by_github = (commit["committer"] or {}).get("login") == "web-flow"
-    if len(parents) != 2 or parents[0] != old or not by_github:
-        return {"number": number, "head": head, "marked": False}
-    in_base = json.loads(gh("api", f"repos/{repo}/compare/{parents[1]}...{base_sha}"))
-    marked = in_base["status"] in ("identical", "ahead", "behind")
-    if marked:
-        write_status(repo, head, f"Reviewed at {old[:12]}; only the base was merged in")
-    return {"number": number, "head": head, "marked": marked}
+        head = gh_json("api", path)["head"]["sha"]
+        if head != pr["head"]:
+            return carry_over(repo, pr["number"], head, pr["base"])
+    sys.exit(f"GitHub has not updated #{pr['number']} yet; run this again")
 
 
 def advance(args):
@@ -288,31 +364,33 @@ def advance(args):
     missing = branch_missing(args.repo, settings, base)
     if missing:
         return {"gated": False, "missing_settings": missing}
-    rows = json.loads(
-        gh(
-            "pr", "list", "--repo", args.repo, "--author", "@me", "--base", base,
-            "--limit", "200", "--json", "number,headRefName,isCrossRepository",
-        )
-    )  # fmt: skip
+    prs = [load_pr(args.repo, number) for number in args.numbers]
     prs = [
-        load_pr(args.repo, row["number"])
-        for row in rows
-        if not row["isCrossRepository"] and row["headRefName"].startswith(BURNDOWN) == args.burndown
+        p
+        for p in prs
+        if p["state"] == "OPEN" and p["base"] == base and (p["reserved"] or args.unreserved)
     ]
-    prs = [p for p in prs if p["reserved"] or args.burndown]
+    finished = []
     for pr in prs:
+        if "not_reviewed" in pr["lacks"]:
+            carried = carry_over(args.repo, pr["number"], pr["head"], base)
+            if carried["marked"]:
+                pr["lacks"].remove("not_reviewed")
+                finished.append(carried)
         pr["behind"] = not pr["lacks"] and behind(args.repo, pr)
     chosen, in_flight = choose(prs)
-    result = {
+    return {
         "gated": True,
-        "updated": None,
+        "updated": update(args.repo, chosen) if chosen else None,
+        "finished": finished,
         "in_flight": in_flight,
         "passed_over": {p["number"]: p["lacks"] for p in prs if p["lacks"]},
+        "stalled": [
+            p["number"]
+            for p in prs
+            if not p["lacks"] and not p["behind"] and p["reviewed_for"] >= STALLED_SECONDS
+        ],
     }
-    if chosen:
-        sha = json.loads(gh("api", f"repos/{args.repo}/commits/{base}"))["sha"]
-        result["updated"] = update(args.repo, chosen, sha)
-    return result
 
 
 def arguments(argv=None):
@@ -325,6 +403,7 @@ def arguments(argv=None):
         added.set_defaults(handler=handler)
         return added
 
+    command("gate", gate)
     command("state", state).add_argument("number", type=int)
     for name, handler in (("reviewed", reviewed), ("reserve", reserve)):
         added = command(name, handler)
@@ -333,7 +412,9 @@ def arguments(argv=None):
         added.add_argument("--method", choices=("merge", "squash", "rebase"))
         if name == "reviewed":
             added.add_argument("--no-reserve", action="store_true")
-    command("advance", advance).add_argument("--burndown", action="store_true")
+    added = command("advance", advance)
+    added.add_argument("--unreserved", action="store_true")
+    added.add_argument("numbers", type=int, nargs="+")
     return parser.parse_args(argv)
 
 
