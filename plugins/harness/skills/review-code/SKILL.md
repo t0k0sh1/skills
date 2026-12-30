@@ -12,7 +12,7 @@ Review one change and return checked findings. Read-only: fixing is up to the us
 
 - `<base>`: what the change is compared with. Without it, `origin/<default branch>`; run `git fetch origin <default branch>` first.
 - `branch=<branch> worktree=<path>`: the change is on that branch, checked out in that worktree. Without them, it is `HEAD` of the current checkout, with its uncommitted changes.
-- `only=<review>,...`: run only the named ones of `second-opinion`, `code-review`, `security-review`, and `principles`, without judging whether the change needs them. Without it, all four, each under its own condition below.
+- `only=<review>,...`: run only the named ones of `second-opinion`, `code-review`, `security-review`, and `principles`, without judging whether the change needs them. `codex-review`, the former name that older PR bodies hold, means `second-opinion`. Without `only=`, all four, each under its own condition below.
 
 If the change is empty, say so and stop.
 
@@ -55,7 +55,7 @@ Edit no file and switch no branch until every review has finished: they read the
 4. **`principles`**: take each principle in effect that the diff can show to be broken, and look for a place where the change goes against it. In effect are the ones in the project's `.claude/rules/principles.md`, or, when the project has no such file, the ones under **Default** in `../../hooks/catalog.md` (from this file's directory). Read that file, because a subagent does not get the text injected at session start. Leave out those about how the work was done, which a diff does not show. A finding names the principle, by its ID when it has one, and the `file:line`.
 5. Wait for the reviewers and for Codex and Gemini, and finish `second-opinion` with its step 3.
 
-A review that saw no changed files did not run, although its list of findings is empty like that of a clean change. Start `code-review` once more, in a new reviewer, with the range spelled out. A review that still sees none could not run; reading the diff yourself does not replace it.
+A review that saw no changed files did not run, although its list of findings is empty like that of a clean change. Start that review once more in a new reviewer, `code-review` with the range spelled out, `security-review` after checking the directory. A review that still sees none could not run; reading the diff yourself does not replace it.
 
 ## Result
 

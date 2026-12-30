@@ -75,7 +75,7 @@ Use the Agent tool with `general-purpose`, in the background, without a `model`,
 
 When it finishes, take it out of `Workers`, and check its result before recording it:
 
-- **pr:** the PR exists, and the result has the reproduction failing before the change and passing after it, and says what became of each review. A review that saw no changed files did not run, and neither did one that the worker replaced by reading the diff itself. If something is missing, send the worker back. If a review could not run or did not see the final code, the body says `Reviews pending` and has no `burndown-reviewed` marker for the head: step 5 of **Pass** takes it up.
+- **pr:** the PR exists, and the result has the reproduction failing before the change and passing after it, and says what became of each review. A review that saw no changed files did not run, and neither did one that the worker replaced by reading the diff itself. If something is missing, send the worker back. If a review other than `second-opinion`, which holds up nothing, could not run or did not see the final code, the body says `Reviews pending` and has no `burndown-reviewed` marker for the head: step 5 of **Pass** takes it up.
 - **skipped:** the question and the label are on the issue.
 - **not_a_bug**, **fixed_already**: record it.
 - **waiting:** the PR waits for a person.
@@ -95,7 +95,7 @@ This is for a PR of this run that is `unreviewed`. Step 5 of **Pass** starts it.
 4. When all have returned, compare `Owner` again, and check that `git rev-parse HEAD` in the worktree and the head on GitHub are still the SHA you reviewed. If one is not, the reviews do not count. A review that saw no changed files did not run.
 5. Record the findings about the change that hold or are **unclear** under the PR in `Open PRs`; a worker gets them in its prompt and settles the unclear ones. This counts as a round under step 5 of **Pass**, with its limits, and the findings are deleted when the worker has pushed. Without findings, remove `Reviews pending` from the body, end it with `<!-- burndown-reviewed <full head SHA> -->`, and mark the PR ready if it is a draft.
 
-However this ends, take the review out of `Workers`. If a review cannot run or has not returned after an hour, record in `Open PRs` that the PR waits for a person because of it. That is not a failure of the issue: it does not go back to the queue, and `Failures in a row` stays as it is.
+However this ends, take the review out of `Workers`. If a review other than `second-opinion` cannot run or has not returned after an hour, record in `Open PRs` that the PR waits for a person because of it. That is not a failure of the issue: it does not go back to the queue, and `Failures in a row` stays as it is.
 
 ## Merge
 

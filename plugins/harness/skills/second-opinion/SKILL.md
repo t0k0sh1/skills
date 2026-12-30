@@ -48,11 +48,18 @@ Tell the user in one line which questions are being asked. Then, from the reposi
 <absolute path of ask.py> <codex|gemini> <base> <question file>
 ```
 
-The script adds the diff, uncommitted changes included. If it says that the diff is too large, run it again with the paths that the question is about after the question file.
+The script adds the diff, uncommitted changes included.
 
 Both read the working tree while they run, so do not edit files or switch branches until all have finished. Other read-only reviews can run meanwhile.
 
-A run gives up after nine minutes. When one exits with an error, tell the user the reason in one line and go on with the others. Exit code 3 means that the model is not installed or is turned off, 4 that the run was stopped. Except for a diff that was too large, do not ask it again, and do not install anything, log in, or loosen permissions. The second opinion could not run only when every call failed.
+A run gives up after nine minutes. When one exits with an error, its message names the model and the question file. Tell the user the reason in one line and go on with the others:
+
+- 1: the model gave no usable answer. Do not ask it again.
+- 2: the input was wrong. Correct what the message names and run it once more. When the diff is too large, put the paths that the question is about after the question file.
+- 3: the model is turned off or not installed. Do not ask it again.
+- 4: the run was stopped, by the time limit or a signal. Do not ask it again.
+
+Do not install anything, log in, or loosen permissions. When every call exited with 3, the second opinion was not needed here, because it is turned off. It could not run only when every call failed and at least one for another reason.
 
 ## 3. Use the result
 
