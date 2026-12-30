@@ -27,6 +27,7 @@ AI_MARKER_RE = re.compile(
 )
 NOT_RUN = {"SKIPPED", "NEUTRAL"}
 MERGEABLE_TRIES = 4
+REVIEWED_STATUS = "reviewed"
 
 PR_QUERY = """
 query($owner: String!, $name: String!, $number: Int!) {
@@ -308,8 +309,13 @@ def checks(host, commit, number):
         host, commit["id"], "Commit", "checkSuites(first: 100, after: $after)", SUITE
     )
     entries = run_entries([c for c in contexts if c["__typename"] == "CheckRun"], suites)
+    reviewed = False
     for item in contexts:
-        if item["__typename"] == "StatusContext":
+        if item["__typename"] == "StatusContext" and item["context"] == REVIEWED_STATUS:
+            # Not a CI result: counted as one, it would make the PR look green
+            # before any check has run.
+            reviewed = item["state"] == "SUCCESS"
+        elif item["__typename"] == "StatusContext":
             group = {"SUCCESS": "passed", "PENDING": "pending", "EXPECTED": "pending"}.get(
                 item["state"], "failed"
             )
@@ -325,7 +331,7 @@ def checks(host, commit, number):
     result = {"failed": [], "pending": [], "not_run": [], "passed": []}
     for entry in entries:
         result[entry["group"]].append({k: entry[k] for k in ("name", "state", "link", "required")})
-    return result
+    return result, reviewed
 
 
 def ci_gate(ci):
@@ -416,7 +422,7 @@ def main():
     def of_pr(field, selection):
         return connection(host, pr_id, "PullRequest", field, selection)
 
-    ci = checks(host, commit, number)
+    ci, reviewed = checks(host, commit, number)
     # The viewer's own unsubmitted draft comments come back as threads too.
     threads = [
         t
@@ -506,6 +512,7 @@ def main():
                 "not_run": ci["not_run"],
                 "passed": len(ci["passed"]),
             },
+            "reviewed_status": reviewed,
             "threads": {"total": len(threads), "unresolved": len(unresolved)},
             "outside_threads": len(outside),
             "reviews": reviewers(

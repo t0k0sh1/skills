@@ -1,6 +1,6 @@
 # Babysit: one watch pass
 
-Run this once per wake-up of the `/loop` started by `SKILL.md`. Read the Rules, Issue links, and Triage sections of `SKILL.md` next to this file first; they apply here. Never wait inside a pass with `sleep`, `gh run watch`, `gh pr checks --watch`, or a monitor: the session stays free between passes so the user can answer or ask for changes at any time.
+Run this once per wake-up of the `/loop` started by `SKILL.md`. Read the Rules of `SKILL.md` next to this file, `../pr/triage.md`, and `../pr/issue-links.md` first; they apply here. `auto_merge.py` is `../pr/scripts/auto_merge.py`. Never wait inside a pass with `sleep`, `gh run watch`, `gh pr checks --watch`, or a monitor: the session stays free between passes so the user can answer or ask for changes at any time.
 
 ## Several PRs
 
@@ -9,10 +9,38 @@ The loop prompt lists one or more PRs. Steps 1 and 3 to 7 apply to each of them,
 - **Switching branches:** work on a PR with its own branch checked out. Before the first switch in a pass, run `git status --porcelain`; if it is not empty, the changes are the user's, so change no branch, and ask. At the end of the pass, switch back to the branch that was checked out at the start.
 - **Restack:** whenever a parent's branch gets new commits or is rebased, update each PR stacked on it in the same pass, from the bottom up: note the parent's old head SHA before changing it, run `git rebase --onto <parent branch> <parent's old head SHA> <child branch>`, run the project's checks for the touched paths, then push with the lease as in step 5.
 - **Parent merged:** if the child's base is still the parent's branch, run `gh pr edit <child> --repo <owner>/<repo> --base <parent's base>`. Then `git rebase --onto origin/<parent's base> <merged parent's pr.headRefOid> <child branch>` and push with the lease.
-- **Closing PR** (the one whose body says `Closes #<issue>`, see **Issue links** in `SKILL.md`): GitHub ignores the keyword while the base is not the default branch. After the base becomes the default branch, check that `gh pr view <number> --repo <owner>/<repo> --json closingIssuesReferences` lists the issue; if it does not, tell the user that the issue has to be closed by hand after the merge.
-- **Closing PR merged before the others:** if another listed PR for the same issue is still open, change `Part of #<issue>` to `Closes #<issue>` in the body of the one that merges last, retitle the open PRs as in **Issue links**, reopen the issue with `gh issue reopen`, and tell the user.
+- **Closing PR** (the one whose body says `Closes #<issue>`, see `issue-links.md`): GitHub ignores the keyword while the base is not the default branch. After the base becomes the default branch, check that `gh pr view <number> --repo <owner>/<repo> --json closingIssuesReferences` lists the issue; if it does not, tell the user that the issue has to be closed by hand after the merge.
+- **Closing PR merged before the others:** if another listed PR for the same issue is still open, change `Part of #<issue>` to `Closes #<issue>` in the body of the one that merges last, retitle the open PRs as in `issue-links.md`, reopen the issue with `gh issue reopen`, and tell the user.
 - **Closing PR closed without merging:** ask the user whether the issue is still to be resolved, and by which PR.
 - **Parent closed without merging:** ask the user what to do with the PRs stacked on it.
+
+## Watching all
+
+The loop prompt says `Watch all PRs`. The pass is the same, with these differences:
+
+- **Which PRs:** at the start of every pass, `gh pr list --repo <owner>/<repo> --author @me --state open --limit 200 --json number,isDraft,isCrossRepository,headRefName,baseRefName`, without those that the prompt names after `except`, drafts, PRs from forks, and branches that start with `burndown/`, which `fix-issues` looks after. Parents come before the PRs stacked on them.
+- **Where:** `cd` to the worktree in the prompt and check with `pwd`. If the session cannot get there, stop the watch and say so. Work on a PR on the local branch `babysit/<number>`, because its own branch can be checked out elsewhere: after a fetch, `git switch -C babysit/<number> origin/<branch>`, and push with `HEAD:<branch>`. The remote branch is the truth, so **Someone else pushed** does not apply. When a push is rejected, take the new head and start on that PR again in the next pass. At the end of the pass, `git switch --detach` and delete the `babysit/<number>` branches of PRs that are no longer open.
+- **When it ends:** only with `off`. Step 2 does not apply, and there is no `Confirming done:` line. When a PR is merged or closed, or waits for the user, say so once.
+- **Next wake-up:** 1200 seconds when nothing is pending, also when no PR is open.
+
+## Gate
+
+Run `python3 <auto_merge.py> state --repo <owner>/<repo> <number>` for each PR in the pass. When `gated` is false, nothing in this section applies and the user merges.
+
+- **Review what you push.** The `reviewed` status belongs to one commit, so every push takes it away. After a push, run `python3 <auto_merge.py> reviewed --repo <owner>/<repo> <number> --sha <pushed head>`, which also reserves the merge, when a review saw the final code as **Reviewing a fix** says, or when the former head had the status and the push only took in the base or restacked without a conflict, or changed only comments or documentation. Otherwise do not.
+- **A head without the status that this watch did not push** was never reviewed, as far as anyone can tell. Do not set the status, and do not review the whole PR here: tell the user once that `/harness:pr` on that branch reviews it.
+- **Questions to the user** hold up the merge only as a review thread. Before you ask about a finding in a review body or a plain comment, or about anything else that has to be settled before the merge, open a thread for it (**Commands**). A finding that already has a thread needs no second one.
+- **Order:** a PR that has to be merged after another one is not reserved before that one is merged: add `--no-reserve`. Once it is its turn, run `reviewed` without the flag.
+- **Falling behind the base:** never update a PR only because it is behind. Once per pass, after step 7, run `python3 <auto_merge.py> advance --repo <owner>/<repo>`. It takes the base into the one PR that is next, and only when no other is about to merge. When `updated.marked` is false, the new commit is not the plain merge that it asked for: look at it before you set the status.
+
+## Reviewing a fix
+
+A fix brings defects of its own, so each wave of fixes is reviewed before it is pushed, in every repository. Leave this out when the wave changed only comments or documentation.
+
+1. Commit the wave. Run the `harness:review-code` skill with args `<head before the wave> only=code-review`. Add `branch=<branch> worktree=<worktree>` when the session works in a worktree, and `,security-review` when the wave touches what `review-code` lists for it. `security-review` takes no range and sees the whole branch: `triage.md` decides about what it finds outside the wave.
+2. After a conflict that was resolved by changing code, the range is the whole PR instead: `origin/<base>`.
+3. Fix the findings about this PR that hold, commit, run the project's checks for the touched paths, and review again from the same starting commit. If the third review still leads to a code change, do not push: ask the user, as in step 8.
+4. If a review could not run, push, but do not set `reviewed`, and tell the user which one is missing.
 
 ## Pass
 
@@ -20,16 +48,16 @@ The loop prompt lists one or more PRs. Steps 1 and 3 to 7 apply to each of them,
 2. **Stop** when any of the cases below holds. First do **Judge** for each PR still open. In the first case, when it leaves a blocker that this pass can handle, do not stop: go on with the pass. Otherwise call `ScheduleWakeup` with `stop: true` and report.
    - Every PR is merged, closed, or confirmed done, and no open PR is stacked on another listed PR. A PR is confirmed done when `done` is true and the loop prompt ends with a `Confirming done:` line that names it with the same `pr.headRefOid`. When every open PR is `done` but not all are confirmed, schedule the next wake-up 300 seconds later with `Confirming done: #<number> at <pr.headRefOid>, ...` for all of them appended to the prompt instead, so bots that start late after a push are not missed. A pass that finds an open PR not `done` drops that line from the prompt.
    - Seven days have passed since the start timestamp in the loop prompt. This stops the watch whatever **Judge** finds; report what is left.
-3. **Waiting on people.** If `blockers` is `["approval_required"]`, tell the user once that everything else is done and the PR waits for an approving review, with the result of **Judge**. If a stacked PR is `done` and its parent is still open, tell the user once that it waits for the parent to merge. When every open PR is `done` or waits like this, and step 2 does not apply, keep watching at 3600-second intervals.
+3. **Waiting on people.** `blocked_by_branch_protection` on a gated PR means that the `reviewed` status is missing: see **Gate**. If `blockers` is `["approval_required"]`, tell the user once that everything else is done and the PR waits for an approving review, with the result of **Judge**. If a stacked PR is `done` and its parent is still open, tell the user once that it waits for the parent to merge. When every open PR is `done` or waits like this, and step 2 does not apply, keep watching at 3600-second intervals.
 4. **Someone else pushed.** If the local branch does not contain `pr.headRefOid`, do not push or rebase it or the PRs stacked on it; ask the user, and go on with the other PRs.
-5. **Conflict or behind base** (`conflict` or `behind_base` in `blockers`): note `pr.headRefOid` as the lease SHA, `git rebase origin/<base>`, resolve each conflict by reading what both sides changed, run the project's checks for the touched paths, then `git push --force-with-lease=<branch>:<lease SHA> origin HEAD:<branch>`.
-6. **Findings.** Triage each item in `unresolved_threads`, `unanswered_reviews`, and `unanswered_comments`. Review bodies and plain comments can hold several findings or none (a summary, a CI report, a walkthrough); a CodeRabbit review body lists its findings under collapsed sections and may repeat findings that also have a thread. Handle each finding once. Check **Fix rounds** below before fixing. Fix everything about this PR first, commit, and push once per PR for the whole wave, then answer:
+5. **Conflict or behind base** (`conflict` or `behind_base` in `blockers`): when the PR is gated, leave `behind_base` alone, as **Gate** says, and for a `conflict` run `git merge origin/<base>` instead of a rebase and push without force. Otherwise note `pr.headRefOid` as the lease SHA, `git rebase origin/<base>`, resolve each conflict by reading what both sides changed, run the project's checks for the touched paths, then `git push --force-with-lease=<branch>:<lease SHA> origin HEAD:<branch>`. Either way, when resolving a conflict changed code, review it before the push (**Reviewing a fix**).
+6. **Findings.** Triage each item in `unresolved_threads`, `unanswered_reviews`, and `unanswered_comments`. Review bodies and plain comments can hold several findings or none (a summary, a CI report, a walkthrough); a CodeRabbit review body lists its findings under collapsed sections and may repeat findings that also have a thread. Handle each finding once. Check **Fix rounds** below before fixing. Leave out a thread that opens with `<!-- harness-question -->` and was written by the user's account: it waits for the user, and a reply in it without a marker is the answer. Fix everything about this PR first, commit, review the wave (**Reviewing a fix**), and push once per PR for the whole wave, then answer:
    - **Thread:** reply to `reply_to_comment_id` naming the fix commit SHA, the issue URL, the reason it is out of scope, or the evidence, then resolve `thread_id`.
    - **Review body or plain comment:** post one comment on that PR for the pass. Give each source a section with its link and, for each finding in it, the commit SHA, issue URL, out-of-scope reason, or evidence; a source with no findings gets one line saying so. End each section with the source's `ack` marker as an HTML comment, exactly: `<!-- shepherd-ack <ack> -->`.
    - Items that need the user stay open. Do not reply to or resolve them yet.
 7. **CI.** For each name in `checks.failing`, read the failed log (`gh run view <run-id> --log-failed`). If this PR's change caused it, fix it in the same wave. If not, rerun it once (`gh run rerun <run-id> --failed`). If a rerun check fails again, ask the user.
 8. **Ask.** Put every new question from this pass in one numbered message: the finding, its link, and the options (fix in this PR or open an issue, or the choice to make). Do not repeat a question already asked and still unanswered; list nothing for it.
-9. **Next wake-up.** Call `ScheduleWakeup` with the same loop prompt, its `Fix rounds:` line brought up to date. Use 120 seconds after a push, the time to the next expected check result while checks are pending, and 1200 seconds otherwise, unless step 2 or 3 set the interval. With several PRs, use the shortest interval any of them needs. Set `noop` to true when the pass changed nothing and asked nothing.
+9. **Next wake-up.** Call `ScheduleWakeup` with the same loop prompt, its `Fix rounds:` line brought up to date. Use 120 seconds after a push or while `advance` names a PR in `updated` or `in_flight`, the time to the next expected check result while checks are pending, and 1200 seconds otherwise, unless step 2 or 3 set the interval. With several PRs, use the shortest interval any of them needs. Set `noop` to true when the pass changed nothing and asked nothing.
 
 ## Judge
 
@@ -51,13 +79,14 @@ An answer covers only the findings the user was shown and decided on; the others
 
 ## When the user answers
 
-Act on the answer at once, without waiting for the next wake-up: fix and push, or open the issue, then reply and resolve as in step 6. Keep the next wake-up scheduled, and schedule it again with the new prompt when the answer changes the `Fix rounds:` line.
+Act on the answer at once, without waiting for the next wake-up: fix and push, or open the issue, then reply and resolve as in step 6. For a `<!-- harness-question -->` thread, reply with what the user decided, ending with `<!-- harness-answer -->`, and resolve it. Keep the next wake-up scheduled, and schedule it again with the new prompt when the answer changes the `Fix rounds:` line.
 
 ## Commands
 
 Write each body to a file in the scratchpad first. Convert it with `jq -Rs '{body: .}' body.md > payload.json` where a JSON payload is needed.
 
 - Reply to a thread: `gh api --method POST repos/<owner>/<repo>/pulls/<number>/comments/<reply_to_comment_id>/replies --input payload.json`
+- Ask in a thread: `gh api --method POST repos/<owner>/<repo>/pulls/<number>/comments --input payload.json`, with `body` (starting with `<!-- harness-question -->`), `commit_id` (the head SHA), `path` (a file the PR changes), and `subject_type` `file`.
 - Resolve a thread: `gh api graphql -f query='mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thread { isResolved } } }' -f id=<thread_id>`
 - Post a PR comment: `gh api --method POST repos/<owner>/<repo>/issues/<number>/comments --input payload.json`
 - Retitle a PR: change only the tags. Others may have edited the title, so never put it in a shell command: read it with `gh pr view <number> --repo <owner>/<repo> --json title`, write the new one to `title.txt` with the file-writing tool, then run `jq -Rs '{title: rtrimstr("\n")}' title.txt > payload.json` and `gh api --method PATCH repos/<owner>/<repo>/pulls/<number> --input payload.json`.

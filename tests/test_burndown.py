@@ -336,9 +336,35 @@ def gate(
         "isDraft": False,
         "headRefOid": "abc",
         "body": "Closes #7\n<!-- burndown-reviewed abc -->",
+        "reviewed_status": False,
         **fields,
     }
     return burndown.blockers(state, checks, settled, findings, objectors, foreign)
+
+
+class ReviewedStatusTest(unittest.TestCase):
+    def test_the_status_counts_as_a_review_of_the_head(self):
+        self.assertEqual(gate(body=""), ([], ["unreviewed"]))
+        self.assertEqual(gate(body="", reviewed_status=True), ([], []))
+
+    def test_the_status_is_not_a_ci_result(self):
+        status = {"__typename": "StatusContext", "context": "reviewed", "state": "SUCCESS"}
+        ci = {**status, "context": "build"}
+        self.assertEqual(burndown.split_reviewed([status, ci]), ([ci], True))
+        self.assertEqual(burndown.split_reviewed([{**status, "state": "PENDING"}]), ([], False))
+
+
+class ForeignCommitsTest(unittest.TestCase):
+    def test_only_a_merge_by_github_for_the_user_is_our_own(self):
+        web = {"login": "web-flow"}
+        commits = [
+            {"sha": "mine", "committer": ME, "author": ME},
+            {"sha": "update", "committer": web, "author": ME},
+            {"sha": "edit", "committer": web, "author": OTHER},
+            {"sha": "push", "committer": OTHER, "author": ME},
+        ]
+        with mock.patch.object(burndown, "paginated", lambda _: commits):
+            self.assertEqual(burndown.foreign_commits("o/r", 1, "me"), ["edit", "push"])
 
 
 class GateTest(unittest.TestCase):
