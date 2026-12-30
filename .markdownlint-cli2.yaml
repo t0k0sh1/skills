@@ -6,13 +6,13 @@ config:
   MD013: false
 
 overrides:
-  # The hook injects this file as plain text, so it has no heading.
-  - filter: ["plugins/clear-output/hooks/rules.md"]
+  # The hook injects these files as plain text, so they have no heading.
+  - filter: ["plugins/harness/hooks/*.md"]
     combine: merge
     config:
       MD041: false
   # A code span holds a string to append, and its leading space is the separator.
-  - filter: ["plugins/shepherd/skills/shepherd/SKILL.md"]
+  - filter: ["plugins/harness/skills/review-code/SKILL.md"]
     combine: merge
     config:
       MD038: false

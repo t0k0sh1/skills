@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TIDY = ROOT / "plugins/i-merge-it/skills/i-merge-it/scripts/tidy.py"
+TIDY = ROOT / "plugins/harness/skills/merged/scripts/tidy.py"
 ME = "me"
 
 FAKE_GH = f"""#!{sys.executable}

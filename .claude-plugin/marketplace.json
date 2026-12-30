@@ -10,194 +10,35 @@
   },
   "plugins": [
     {
-      "name": "clear-output",
-      "source": "./plugins/clear-output",
-      "description": "Injects output rules at session start through a SessionStart hook: report what was done, then what is wrong or unverified, then what comes next, kept apart; and cut everything the reader does not need to understand, judge, or act.",
-      "version": "0.2.2",
-      "category": "productivity",
-      "keywords": [
-        "hooks",
-        "guidelines",
-        "communication",
-        "productivity"
-      ]
-    },
-    {
-      "name": "rigor",
-      "source": "./plugins/rigor",
-      "description": "Two skills for work that needs rigor. /rigor:rigor matches the task to a playbook (investigation, bug fix, feature, grill me), interviews the user first when the request leaves intent open, copies the steps into the todo list, and applies a short set of engineering principles such as proving it works, fixing root causes, and writing no comments. /rigor:no-comments removes comments from changed code and reshapes code that needed one.",
-      "version": "0.11.0",
+      "name": "harness",
+      "source": "./plugins/harness",
+      "description": "One harness for engineering work. A session-start hook injects working principles and output rules, so ordinary requests follow them; a project adopts and adds its own in .claude/rules/principles.md and goals.md, which /harness:retro grows. Commands: tackle (investigate, experiment, fix, build), refactor, review-code, review-pr, pr, babysit (take a PR to mergeable), merged (tidy up branches), find-bugs, fix-issues, retro.",
+      "version": "0.1.0",
       "category": "productivity",
       "keywords": [
         "skills",
+        "hooks",
         "workflow",
         "principles",
-        "debugging",
-        "comments"
-      ]
-    },
-    {
-      "name": "retro",
-      "source": "./plugins/retro",
-      "description": "/retro:retro turns lessons from the conversation, auto memory, stale overlays, and defects that got past review into changes at the right place: a check, a hook or permission, a skill, an overlay on another plugin's skill, CLAUDE.md, or memory. It proposes first and writes only what the user approves. Hooks inject each overlay right after the skill it amends, and flag overlays whose target skill has changed since they were written.",
-      "version": "0.3.0",
-      "category": "productivity",
-      "keywords": [
-        "skills",
-        "hooks",
-        "memory",
-        "retrospective",
-        "overlays"
-      ]
-    },
-    {
-      "name": "shepherd",
-      "source": "./plugins/shepherd",
-      "description": "/shepherd:shepherd reviews the change with /code-review (plus /security-review when it touches security, and codex-review when that plugin is installed), commits, pushes, and opens a GitHub pull request, then watches it on a self-paced /loop. Every finding from people or any bot, CodeRabbit included, is fixed, sent to an issue, recorded as out of scope, or answered, and then resolved; the session stays free between passes so the user can answer at any time. After three rounds of fixes on a PR it asks whether to change the approach. Rebases on conflicts. Stops when every finding is closed, CI has finished green, and the PR is mergeable, or on /shepherd:shepherd off. Never merges.",
-      "version": "0.9.0",
-      "category": "productivity",
-      "keywords": [
-        "skills",
-        "github",
-        "pull-request",
         "code-review",
-        "ci"
-      ]
-    },
-    {
-      "name": "codex-review",
-      "source": "./plugins/codex-review",
-      "description": "/codex-review:codex-review asks Codex for a second opinion beside /code-review, but only when it has a specific question: the change alters concurrency, partial-failure handling, persistence or compatibility, or a state machine, and the invariant at risk fits in one sentence. Codex then looks for a sequence of events that breaks that invariant; every other change is skipped. /shepherd:shepherd runs it on its own when it is installed. Requires the codex@openai-codex plugin.",
-      "version": "0.1.2",
-      "category": "productivity",
-      "keywords": [
-        "skills",
-        "codex",
-        "code-review",
-        "second-opinion"
-      ]
-    },
-    {
-      "name": "bughunt",
-      "source": "./plugins/bughunt",
-      "description": "/bughunt:bughunt hunts for defects in the whole codebase or in the diff between two commits, through six lenses: functional, security, performance, resource leaks, concurrency, and error handling with data integrity. In codebase mode it splits the code into regions, hunts each region in parallel, then traces security and concurrency across regions; in range mode it runs one pass per lens. It verifies every candidate against the code before reporting it, and reports each finding with severity, a failure scenario, and evidence, plus what was and was not covered. It then asks, per finding, whether to file an issue, hand it to /rigor:rigor to fix, or do nothing. It never changes code.",
-      "version": "0.2.1",
-      "category": "development",
-      "keywords": [
-        "skills",
-        "bugs",
-        "security",
-        "performance",
-        "concurrency"
-      ]
-    },
-    {
-      "name": "refactor",
-      "source": "./plugins/refactor",
-      "description": "/refactor:refactor cleans up or restructures code without changing its behavior, on the current diff, a commit range, a PR, or existing code. `light` applies reuse, simplification, efficiency, and altitude cleanups without asking, checked with the project's existing tests. `deep` (the default) adds the layers, state, and domain shape lenses, asks for approval before editing existing code, and pins current behavior with tests that have been seen to fail. Both move in small checked units, revert any unit that removes nothing, and report bugs found on the way without fixing them.",
-      "version": "0.2.0",
-      "category": "development",
-      "keywords": [
-        "skills",
-        "refactoring",
-        "simplification",
-        "tests"
-      ]
-    },
-    {
-      "name": "pr-review",
-      "source": "./plugins/pr-review",
-      "description": "/pr-review:pr-review takes a GitHub pull request URL and reviews it as a reviewer, for unmet requirements, omissions, wrong results, and documents that contradict the code only: it verifies the findings against the code, posts them as review threads without asking first, then watches the PR on a self-paced /loop. When the author pushes or replies, it checks each finding on the new code, resolves the fixed ones, and adds a follow-up comment to the unfixed ones. It touches only its own threads, and never pushes, approves, or merges.",
-      "version": "0.3.4",
-      "category": "productivity",
-      "keywords": [
-        "skills",
-        "github",
-        "pull-request",
-        "code-review"
-      ]
-    },
-    {
-      "name": "merge-check",
-      "source": "./plugins/merge-check",
-      "description": "/merge-check:merge-check takes a GitHub pull request URL and judges whether it can be merged: every review finding except nits is resolved, CI is all green, and there is no draft state, conflict, requested change, or branch rule in the way. It answers mergeable, not mergeable, or undecided, with each blocker and its link. Apart from the verdict, it says whether an AI review is enough or which parts of the change a human has to look at, as concrete questions; changes to auth, money, personal data, or irreversible operations always need one. Read-only: it never comments, resolves, approves, or merges.",
-      "version": "0.2.3",
-      "category": "productivity",
-      "keywords": [
-        "skills",
-        "github",
-        "pull-request",
-        "code-review",
-        "ci"
-      ]
-    },
-    {
-      "name": "i-merge-it",
-      "source": "./plugins/i-merge-it",
-      "description": "Two skills for tidying up merged branches. /i-merge-it:i-merge-it tells Claude that you merged the PR. It switches to the default branch, fast-forwards it, and deletes the merged branches, local and on origin, without asking. A branch goes only when its work is known to be merged (squash and rebase merges included); every other branch is kept and listed with the reason. /i-merge-it:prune-local pulls the current branch, fast-forward only, then deletes only the merged local branches: it changes nothing on origin and does not switch branches.",
-      "version": "0.4.0",
-      "category": "productivity",
-      "keywords": [
-        "skills",
-        "github",
-        "git",
-        "branches",
-        "cleanup"
-      ]
-    },
-    {
-      "name": "burndown",
-      "source": "./plugins/burndown",
-      "description": "/burndown:burndown works through a repository's open bug issues unattended, on a self-paced /loop. It fixes each bug whose correct behavior is already settled, one worker subagent per issue and several at a time in separate worktrees, opens a PR, and squash-merges it into the default branch once every finding is closed and CI is green. When an issue needs a decision, it leaves numbered questions on the issue, labels it, and goes on; answered issues are picked up on the next run. With fast, it does not wait for the default branch's CI between merges. Stops when the queue is empty, on /burndown:burndown off, or, after finishing what it has begun, on /burndown:burndown drain.",
-      "version": "0.6.1",
-      "category": "productivity",
-      "keywords": [
-        "skills",
-        "github",
-        "issues",
-        "bug-fix",
-        "automation"
-      ]
-    },
-    {
-      "name": "show-me",
-      "source": "./plugins/show-me",
-      "description": "/show-me:show-me [topic] draws the smallest text visual that makes a point clear: a call tree, component tree, file tree, pseudocode, a diff over the shape of a change, or Mermaid where it renders. Claude also uses it on its own when an explanation would make the reader rebuild a structure or a flow from prose, and other skills can call it, such as for a PR body.",
-      "version": "0.1.0",
-      "category": "productivity",
-      "keywords": [
-        "skills",
-        "visualization",
-        "diagrams",
-        "explanation"
-      ]
-    },
-    {
-      "name": "create-pr",
-      "source": "./plugins/create-pr",
-      "description": "/create-pr:create-pr [base] opens a GitHub pull request for the current work: it creates a branch when needed, commits, runs the documented checks, pushes, and writes a body with a summary, the evidence that the change works, and the risk of merging it. Claude also uses it when you ask for a PR in other words. With `body <base-ref>` it only writes the body, which is how shepherd uses it. The show-me plugin, when installed, draws the visual in the summary. It never merges and does not review or watch the PR.",
-      "version": "0.1.0",
-      "category": "productivity",
-      "keywords": [
-        "skills",
-        "github",
-        "git",
-        "pull-request"
-      ]
-    },
-    {
-      "name": "writing-for-agents",
-      "source": "./plugins/writing-for-agents",
-      "description": "/writing-for-agents:writing-for-agents is a reference for documents that an agent reads: skills, AGENTS.md, CLAUDE.md, and docs that these point to. It covers wording the pointers that decide when a document is read, placing steps and reference material, checkable completion criteria, when to split, and pruning. Claude uses it on its own when it creates or edits such a document.",
-      "version": "0.1.1",
-      "category": "productivity",
-      "keywords": [
-        "skills",
-        "writing",
-        "agents",
-        "claude-md",
-        "prompting"
+        "github"
       ]
     }
-  ]
+  ],
+  "renames": {
+    "clear-output": "harness",
+    "rigor": "harness",
+    "retro": "harness",
+    "shepherd": "harness",
+    "codex-review": "harness",
+    "bughunt": "harness",
+    "refactor": "harness",
+    "pr-review": "harness",
+    "merge-check": "harness",
+    "i-merge-it": "harness",
+    "burndown": "harness",
+    "show-me": "harness",
+    "create-pr": "harness",
+    "writing-for-agents": "harness"
+  }
 }

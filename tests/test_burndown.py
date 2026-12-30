@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
-SCRIPT = ROOT / "plugins/burndown/skills/burndown/scripts/burndown.py"
+SCRIPT = ROOT / "plugins/harness/skills/fix-issues/scripts/burndown.py"
 spec = importlib.util.spec_from_file_location("burndown", SCRIPT)
 burndown = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(burndown)
