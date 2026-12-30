@@ -20,7 +20,7 @@ The level is the first argument when that is exactly `light` or `deep`; the rest
 | --- | --- | --- |
 | Lenses | Reuse, Simplification, Efficiency, Altitude | all seven |
 | Reach | stays within the present modules, types, and function boundaries, except for extracting or inlining a local helper | may move them |
-| Approval | none, in both modes | needed in existing-code mode |
+| Approval | none, except for the comment pass when you started this skill yourself in existing-code mode | needed in existing-code mode |
 | Behavior check | the project's existing checks, and reading each edit against the old code | a pin for every behavior a unit could change |
 | Comments | the pass in `comments.md` | the same |
 
@@ -88,6 +88,8 @@ When the scope is more than about 20 files, split it into at most 6 parts and gi
 If nothing remains, say that no unit is worth doing. The comment pass still runs: at `deep` in existing-code mode ask for its approval as below, take the baseline as in step 4, then go to step 6.
 
 **At `deep` in existing-code mode, stop here for approval.** Show each unit with its `file:line`, the target shape, what disappears, the files it touches, and how you will pin it. Show the comment pass as one more unit, with the number of comments it would delete and the code it would reshape. Ask which units to do, and wait. When the comment pass is declined, leave out step 6; when every unit is declined, stop. In diff mode, and at `light`, go on without asking.
+
+**At `light` in existing-code mode, when the user did not type this skill's command,** they asked for a cleanup and may not expect their comments to go: do the units, then show how many comments step 6 would delete, with examples, and ask before that step. When declined, leave it out. When the user typed the command, or asked for comments to be removed, do not ask.
 
 ## 4. Pin the behavior
 

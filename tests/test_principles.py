@@ -45,8 +45,23 @@ class PrinciplesTest(unittest.TestCase):
         self.assertNotIn("Prove It Works", out)
 
     def test_a_file_without_an_entry_keeps_the_defaults(self):
-        adopt(self.project, "# Principles\n")
+        adopt(
+            self.project,
+            "# Principles\n\nEarlier entries win over later ones. IDs are never reused.\n\n"
+            "## Adopted\n",
+        )
         self.assertIn("Prove It Works", run(self.project))
+
+    def test_accepts_entries_in_any_form(self):
+        for name, entry in enumerate(
+            ("### P1 Explain in comments", "* **P1** x", "1. **P1** x", "Keep comments.")
+        ):
+            project = self.project / str(name)
+            path = adopt(project, f"# Principles\n\n{entry}\n")
+            with self.subTest(entry=entry):
+                out = run(project)
+                self.assertIn(str(path), out)
+                self.assertNotIn("Prove It Works", out)
 
     def test_finds_the_file_from_a_subdirectory_of_the_repository(self):
         subprocess.run(["git", "init", "-q", str(self.project)], check=True)

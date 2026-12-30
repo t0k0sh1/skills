@@ -6,6 +6,7 @@ from pathlib import Path
 
 CATALOG = Path(__file__).resolve().with_name("catalog.md")
 ADOPTED = Path(".claude/rules/principles.md")
+PREAMBLE = re.compile(r"# .*|## Adopted|Earlier entries win over later ones\..*")
 
 DEFAULT_INTRO = (
     "HARNESS PRINCIPLES (injected by the harness plugin). This project has not adopted "
@@ -44,10 +45,12 @@ def adopted_file():
     for directory in project_dirs():
         path = directory / ADOPTED
         try:
-            if re.search(r"^- \*\*", path.read_text(encoding="utf-8"), re.MULTILINE):
-                return path
+            text = path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
+        lines = filter(None, map(str.strip, text.splitlines()))
+        if not all(PREAMBLE.fullmatch(line) for line in lines):
+            return path
     return None
 
 

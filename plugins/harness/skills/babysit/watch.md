@@ -17,9 +17,9 @@ The loop prompt lists one or more PRs. Steps 1 and 3 to 7 apply to each of them,
 ## Pass
 
 1. Run `python3 <dir of this file>/scripts/pr_state.py <number> --repo <owner>/<repo>` and read the JSON. Take the base from `pr.baseRefName`, since it changes when a parent merges. If the PR is open, run `git fetch origin <base> <branch>`.
-2. **Stop** (call `ScheduleWakeup` with `stop: true`, then do **Judge** below for each PR still open, and report) when any of these holds:
+2. **Stop** when any of the cases below holds. First do **Judge** for each PR still open. In the first case, when it leaves a blocker that this pass can handle, do not stop: go on with the pass. Otherwise call `ScheduleWakeup` with `stop: true` and report.
    - Every PR is merged, closed, or confirmed done, and no open PR is stacked on another listed PR. A PR is confirmed done when `done` is true and the loop prompt ends with a `Confirming done:` line that names it with the same `pr.headRefOid`. When every open PR is `done` but not all are confirmed, schedule the next wake-up 300 seconds later with `Confirming done: #<number> at <pr.headRefOid>, ...` for all of them appended to the prompt instead, so bots that start late after a push are not missed. A pass that finds an open PR not `done` drops that line from the prompt.
-   - Seven days have passed since the start timestamp in the loop prompt.
+   - Seven days have passed since the start timestamp in the loop prompt. This stops the watch whatever **Judge** finds; report what is left.
 3. **Waiting on people.** If `blockers` is `["approval_required"]`, tell the user once that everything else is done and the PR waits for an approving review, with the result of **Judge**. If a stacked PR is `done` and its parent is still open, tell the user once that it waits for the parent to merge. When every open PR is `done` or waits like this, and step 2 does not apply, keep watching at 3600-second intervals.
 4. **Someone else pushed.** If the local branch does not contain `pr.headRefOid`, do not push or rebase it or the PRs stacked on it; ask the user, and go on with the other PRs.
 5. **Conflict or behind base** (`conflict` or `behind_base` in `blockers`): note `pr.headRefOid` as the lease SHA, `git rebase origin/<base>`, resolve each conflict by reading what both sides changed, run the project's checks for the touched paths, then `git push --force-with-lease=<branch>:<lease SHA> origin HEAD:<branch>`.
@@ -33,7 +33,7 @@ The loop prompt lists one or more PRs. Steps 1 and 3 to 7 apply to each of them,
 
 ## Judge
 
-Read `check.md` next to this file and carry it out for the PR. It is read-only and changes nothing about the watch. Its verdict and human calls go in the report to the user, so that they know what to look at before they merge. A blocker it finds that the pass did not handle is a finding of this pass: when it can be handled, do that and go on watching instead of stopping.
+Read `check.md` next to this file and carry it out for the PR. It is read-only and changes nothing about the watch. Its verdict and human calls go in the report to the user, so that they know what to look at before they merge. A blocker it finds that the pass did not handle is a finding of this pass: handle it when you can, unless the seven days are over.
 
 ## Fix rounds
 

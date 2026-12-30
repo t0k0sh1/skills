@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Return to the default branch after a merge and delete the merged branches.
 
-Usage: tidy.py [--local]
+Usage: tidy.py --everywhere | --local
 
 With --local it pulls the current branch, fast-forward only, and deletes local
-branches: it neither switches branches nor changes anything on a remote. Without
-it, it refuses to run in a linked worktree and changes nothing.
+branches: it neither switches branches nor changes anything on a remote. With
+--everywhere it also deletes branches on origin, and refuses to run in a linked
+worktree. Without either, it exits with an error and changes nothing.
 
 Acts on the repository of the current directory and its `origin` remote without
 asking, and prints what it did as JSON. A branch is deleted only when its work
@@ -469,7 +470,13 @@ def tidy(github, default, local_only, result):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument(
+        "--everywhere",
+        action="store_true",
+        help="return to the default branch and delete merged branches, on origin too",
+    )
+    mode.add_argument(
         "--local",
         action="store_true",
         help="pull the current branch and delete only local branches; leave origin alone",

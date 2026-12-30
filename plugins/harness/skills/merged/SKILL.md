@@ -3,7 +3,7 @@ name: merged
 description: Tell Claude that you merged the PR. It returns to the default branch, updates it, and deletes the merged branches, local and on origin, without asking. `local` pulls the current branch and deletes only merged local branches.
 argument-hint: "[local]"
 disable-model-invocation: true
-allowed-tools: Bash("${CLAUDE_SKILL_DIR}/scripts/tidy.py"), Bash("${CLAUDE_SKILL_DIR}/scripts/tidy.py" --local)
+allowed-tools: Bash("${CLAUDE_SKILL_DIR}/scripts/tidy.py" --everywhere), Bash("${CLAUDE_SKILL_DIR}/scripts/tidy.py" --local)
 ---
 
 # Merged
@@ -16,7 +16,7 @@ If the script exits with an error, report the error and stop. If it is cut off b
 
 The user has merged their PR and wants the repository tidied.
 
-1. From the user's repository, run exactly `"${CLAUDE_SKILL_DIR}/scripts/tidy.py"`. It fetches, switches to the default branch, fast-forwards it, and deletes each branch whose work is known to be merged. It refuses to run in a linked worktree: do not work around that by changing directory or running git commands yourself; tell the user to run this skill from the main checkout.
+1. From the user's repository, run exactly `"${CLAUDE_SKILL_DIR}/scripts/tidy.py" --everywhere`. It fetches, switches to the default branch, fast-forwards it, and deletes each branch whose work is known to be merged. It refuses to run in a linked worktree: do not work around that by changing directory or running git commands yourself; tell the user to run this skill from the main checkout.
 2. Report in the user's language, in a few lines:
    - The branch now checked out and its head commit.
    - The branches deleted, local and remote, each with its short SHA so that it can be restored.

@@ -9,7 +9,7 @@ Both are for agents; `docs/` is for people and stays out of this. They hold rule
 
 ## What an entry looks like
 
-One of the project's own principles has a stable ID that is never reused, takes a side, and says how far it reaches. An adopted one keeps its name from the catalog, so that the details there can be found, and has no ID. Its text is the catalog's `Rule`, changed where the project needs it to be. Every entry starts with `- **`. Order is priority.
+One of the project's own principles has a stable ID that is never reused, takes a side, and says how far it reaches. An adopted one keeps its name from the catalog, so that the details there can be found, and has no ID. Its text is the catalog's `Rule`, changed where the project needs it to be. The hook takes any text besides headings and the line about order as an entry. Order is priority.
 
 ```markdown
 # Principles
