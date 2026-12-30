@@ -13,7 +13,7 @@
       "name": "harness",
       "source": "./plugins/harness",
       "description": "One harness for engineering work. A session-start hook injects working principles and output rules, so ordinary requests follow them; a project adopts and adds its own in .claude/rules/principles.md and goals.md, which /harness:retro grows. Commands: tackle (investigate, experiment, fix, build), refactor, review-code, review-pr, pr, babysit (take a PR to mergeable), merged (tidy up branches), find-bugs, fix-issues, retro.",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "category": "productivity",
       "keywords": [
         "skills",

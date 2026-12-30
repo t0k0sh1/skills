@@ -25,7 +25,7 @@ The steps of a playbook, such as reproducing a bug before fixing it, are part of
 | --- | --- |
 | `/harness:tackle <task>` | Investigate, try out, fix, or build, by a playbook. Asks first when your intent is open; `grill me on <plan>` does only that. |
 | `/harness:refactor [light\|deep] [scope]` | Clean up (`light`) or restructure (`deep`) without changing behavior. Both also remove comments. |
-| `/harness:review-code [base]` | Review your change: `/code-review`, `/security-review` and Codex when they apply, and the principles in effect. Changes nothing. |
+| `/harness:review-code [base]` | Review your change: `/code-review`, `/security-review` when it applies, both by a subagent on another model than the session's, questions to Codex and Gemini, and the principles in effect. Changes nothing. |
 | `/harness:review-pr <url>` | Review a PR as its reviewer: post findings as threads and follow them until they are fixed. |
 | `/harness:pr [base]` | Commit, push, and open a PR, with evidence and the risk of merging in its body. |
 | `/harness:babysit [number...]` | Review, open the PR when there is none, and watch it until every finding is closed, CI is green, and it can be merged. Never merges. `off` stops the watch. |
@@ -35,7 +35,20 @@ The steps of a playbook, such as reproducing a bug before fixing it, are part of
 | `/harness:fix-issues [issue...]` | Fix and merge open bug issues unattended, and leave questions on those that need a decision. |
 | `/harness:retro` | Turn lessons into a check, a hook, a skill, a project principle or goal, CLAUDE.md, or memory. |
 
-Claude also uses three skills that are not in the command list: `show-me` draws structures and flows, `codex-review` asks Codex to break an invariant (it needs the `codex@openai-codex` plugin and is skipped without it), and `writing-for-agents` is a reference for writing skills and CLAUDE.md.
+Claude also uses three skills that are not in the command list: `show-me` draws structures and flows, `second-opinion` asks Codex and Gemini to break the change (see below), and `writing-for-agents` is a reference for writing skills and CLAUDE.md.
+
+### Second opinion
+
+`review-code` picks up to three viewpoints that a change puts at risk, such as reruns, migration, or external systems, and asks each model one question per viewpoint: six calls at most, none when no viewpoint applies. Codex needs the `codex` CLI and Gemini the Antigravity CLI `agy`, both signed in; one that is missing or fails is left out.
+
+This sends the diff, and files the models read, to OpenAI and Google, also from the unattended `/harness:fix-issues`. Set these environment variables to change that, for one repository under `env` in its `.claude/settings.json`:
+
+| Variable | Default |
+| --- | --- |
+| `SECOND_OPINION_MODELS` | `codex,gemini`; `none` turns both off |
+| `SECOND_OPINION_CODEX_MODEL` | `gpt-6.3-astra` |
+| `SECOND_OPINION_CODEX_EFFORT` | `medium` |
+| `SECOND_OPINION_GEMINI_MODEL` | `gemini-4-neon-medium` |
 
 ## Workflow
 
