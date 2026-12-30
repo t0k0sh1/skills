@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TIDY = ROOT / "plugins/i-merge-it/skills/i-merge-it/scripts/tidy.py"
+TIDY = ROOT / "plugins/harness/skills/merged/scripts/tidy.py"
 ME = "me"
 
 FAKE_GH = f"""#!{sys.executable}
@@ -133,7 +133,7 @@ class TidyTest(unittest.TestCase):
             json.dumps({"prs": self.prs, "protected": self.protected, "down": self.gh_down})
         )
         done = subprocess.run(
-            (sys.executable, str(TIDY), *args),
+            (sys.executable, str(TIDY), *(args or ("--everywhere",))),
             cwd=cwd or self.work,
             env=self.env,
             capture_output=True,
@@ -304,7 +304,7 @@ class TidyTest(unittest.TestCase):
         self.git(self.server, "commit", "--quiet", "-am", "theirs")
         self.git(self.server, "push", "--quiet", "origin", "HEAD:main")
         (self.work / "initial").write_text("mine")
-        for args in ((), ("--local",)):
+        for args in (("--everywhere",), ("--local",)):
             with self.subTest(args):
                 self.assertEqual(len(self.tidy(*args)["problems"]), 1)
                 self.assertEqual((self.work / "initial").read_text(), "mine")
@@ -332,6 +332,20 @@ class TidyTest(unittest.TestCase):
         self.assertEqual(self.git(self.work, "rev-parse", "main"), main)
         self.assert_kept(result, "current", "local", "checked out in a worktree")
 
+    def test_changes_nothing_without_a_mode(self):
+        self.push_branch("done")
+        self.merge("done", "squash")
+        done = subprocess.run(
+            (sys.executable, str(TIDY)),
+            cwd=self.work,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(done.returncode, 0)
+        self.assert_branches(local=["done"], remote=["done"])
+
     def test_refuses_to_run_in_a_linked_worktree(self):
         self.push_branch("done")
         self.merge("done", "squash")
@@ -343,7 +357,7 @@ class TidyTest(unittest.TestCase):
         for cwd in (linked, linked / "sub"):
             with self.subTest(cwd.name):
                 done = subprocess.run(
-                    (sys.executable, str(TIDY)),
+                    (sys.executable, str(TIDY), "--everywhere"),
                     cwd=cwd,
                     env=self.env,
                     capture_output=True,

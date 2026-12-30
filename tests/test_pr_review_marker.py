@@ -5,18 +5,18 @@ import importlib.util
 import unittest
 from pathlib import Path
 
-PLUGINS = Path(__file__).resolve().parent.parent / "plugins"
+SKILLS = Path(__file__).resolve().parent.parent / "plugins/harness/skills"
 
 
 def load(path):
-    spec = importlib.util.spec_from_file_location(Path(path).stem, PLUGINS / path)
+    spec = importlib.util.spec_from_file_location(Path(path).stem, SKILLS / path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-review = load("pr-review/skills/pr-review/scripts/review.py")
-merge_state = load("merge-check/skills/merge-check/scripts/merge_state.py")
+review = load("review-pr/scripts/review.py")
+merge_state = load("babysit/scripts/merge_state.py")
 
 ME = {"login": "me"}
 LENGTHS = {"SHA-1": 40, "SHA-256": 64}
