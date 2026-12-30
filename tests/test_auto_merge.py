@@ -104,7 +104,7 @@ class GateTest(unittest.TestCase):
     def test_a_repository_without_rulesets_is_not_gated(self):
         self.assertEqual(len(self.missing(1, "", "gh: Upgrade to GitHub Pro (HTTP 403)")), 3)
         with self.assertRaises(SystemExit):
-            self.missing(1, "", "gh: Bad Gateway (HTTP 502)")
+            self.missing(1, "", "gh: API rate limit exceeded (HTTP 403)")
 
     def missing(self, code, stdout, stderr=""):
         answer = mock.Mock(returncode=code, stdout=stdout, stderr=stderr)
@@ -166,7 +166,9 @@ class WriteTest(unittest.TestCase):
     def test_a_reservation_is_taken_back_when_the_base_changed_meanwhile(self):
         with self.assertRaises(SystemExit):
             self.write("reviewed", moved_to="other")
-        self.assertEqual(self.writes, [("reserve", "abc", "MERGE"), "--disable-auto"])
+        self.assertEqual(
+            self.writes, [("reserve", "abc", "MERGE"), "--disable-auto", ("success", "abc")]
+        )
 
     def test_an_unreviewed_commit_is_not_reserved(self):
         with self.assertRaises(SystemExit):
@@ -183,6 +185,10 @@ class WriteTest(unittest.TestCase):
     def test_a_reservation_that_somebody_took_back_stays_so(self):
         _, writes = self.write("reviewed", events=["AutoMergeDisabledEvent"])
         self.assertEqual(writes, [("success", "abc")])
+        _, writes = self.write(
+            "reserve", "--again", events=["AutoMergeDisabledEvent"], checks=[review_status()]
+        )
+        self.assertIn(("reserve", "abc", "MERGE"), writes)
 
     def test_a_push_after_the_review_is_refused(self):
         with self.assertRaises(SystemExit):
@@ -232,6 +238,19 @@ class ChooseTest(unittest.TestCase):
 
 
 class CarryOverTest(unittest.TestCase):
+    def test_nothing_is_updated_when_the_result_could_not_be_checked(self):
+        writes = []
+        with (
+            mock.patch.multiple(
+                auto_merge,
+                run=lambda *_: mock.Mock(returncode=129),
+                gh=lambda *args, **_: writes.append(args),
+            ),
+            self.assertRaises(SystemExit),
+        ):
+            auto_merge.update("o/r", {"number": 1, "head": "abc", "base": "main"})
+        self.assertEqual(writes, [])
+
     def took_in_base(self, parents=("old", "base"), committer="web-flow", **fields):
         answers = {"verified": True, "compared": "ahead", "reviewed": "success", "tree": "clean"}
         answers.update(fields)

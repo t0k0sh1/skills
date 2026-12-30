@@ -5,7 +5,7 @@ Usage:
   auto_merge.py gate --repo OWNER/NAME
   auto_merge.py state --repo OWNER/NAME NUMBER
   auto_merge.py reviewed --repo OWNER/NAME NUMBER --sha SHA [--no-reserve]
-  auto_merge.py reserve --repo OWNER/NAME NUMBER --sha SHA [--method merge|squash|rebase]
+  auto_merge.py reserve --repo OWNER/NAME NUMBER --sha SHA [--again] [--method METHOD]
   auto_merge.py advance --repo OWNER/NAME [--unreserved] NUMBER...
 
 A branch is gated when the repository allows auto-merge and a rule on the branch
@@ -161,7 +161,7 @@ def branch_missing(repo, settings, branch):
     result = run("gh", "api", "--paginate", "--slurp", path)
     if result.returncode == 0:
         pages = json.loads(result.stdout)
-    elif "HTTP 403" in result.stderr:
+    elif "HTTP 403" in result.stderr and "Upgrade to" in result.stderr:
         # The plan of a private repository can leave rulesets out.
         pages = []
     else:
@@ -328,9 +328,10 @@ def open_at(repo, number, sha):
 def request_merge(args, settings, pr):
     """Reserve the merge, and take it back when the PR moved to another base.
 
-    Somebody who took a reservation back wants to decide on the merge.
+    Somebody who took a reservation back wants to decide on the merge, so only
+    `--again` reserves it once more.
     """
-    if "draft" in pr["lacks"] or pr["taken_back"]:
+    if "draft" in pr["lacks"] or (pr["taken_back"] and not args.again):
         return False
     if pr["reviewed"] and not pr["held"]:
         write_status(args.repo, args.sha, HELD, "pending")
@@ -339,6 +340,7 @@ def request_merge(args, settings, pr):
     base = gh_json("api", f"repos/{args.repo}/pulls/{args.number}")["base"]["ref"]
     if base != pr["base"]:
         gh("pr", "merge", str(args.number), "--repo", args.repo, "--disable-auto")
+        write_status(args.repo, args.sha, DESCRIPTION)
         sys.exit(f"#{args.number} moved from {pr['base']} to {base}; nothing is reserved")
     return True
 
@@ -371,8 +373,7 @@ def reserve(args):
     if not pr["reviewed"]:
         sys.exit(f"{args.sha} has no {CONTEXT} status")
     reserved = pr["reserved"] or request_merge(args, settings, pr)
-    if reserved:
-        write_status(args.repo, args.sha, DESCRIPTION)
+    write_status(args.repo, args.sha, DESCRIPTION)
     return {"gated": True, "missing_settings": [], "reserved": reserved}
 
 
@@ -386,6 +387,8 @@ def carry_over(repo, number, head, base):
 
 def update(repo, pr):
     """Merge the base in on GitHub, and carry the review over to that commit."""
+    if run("git", "merge-tree", "--write-tree", "HEAD", "HEAD").returncode != 0:
+        sys.exit("advance needs Git 2.38 or newer, inside a clone; nothing was updated")
     path = f"repos/{repo}/pulls/{pr['number']}"
     payload = {"expected_head_sha": pr["head"]}
     gh("api", "-X", "PUT", f"{path}/update-branch", "--input", "-", payload=payload)
@@ -448,6 +451,7 @@ def arguments(argv=None):
         added = command(name, handler)
         added.add_argument("number", type=int)
         added.add_argument("--sha", required=True)
+        added.add_argument("--again", action="store_true")
         added.add_argument("--method", choices=("merge", "squash", "rebase"))
         if name == "reviewed":
             added.add_argument("--no-reserve", action="store_true")
