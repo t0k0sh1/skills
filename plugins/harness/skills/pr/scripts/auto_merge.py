@@ -4,7 +4,7 @@
 Usage:
   auto_merge.py gate --repo OWNER/NAME
   auto_merge.py state --repo OWNER/NAME NUMBER
-  auto_merge.py reviewed --repo OWNER/NAME NUMBER --sha SHA [--no-reserve | --again]
+  auto_merge.py reviewed --repo OWNER/NAME NUMBER --sha SHA [--no-reserve | --hold | --again]
   auto_merge.py reserve --repo OWNER/NAME NUMBER --sha SHA [--again] [--method METHOD]
   auto_merge.py hold --repo OWNER/NAME NUMBER
   auto_merge.py advance --repo OWNER/NAME [--unreserved] NUMBER...
@@ -22,9 +22,10 @@ description HELD, which still counts as reviewed, so that a run that was cut off
 can be repeated.
 
 `hold` takes a reservation back because another pull request has to be merged
-first, and `reviewed --no-reserve` does the same before it sets the status. The
-line ON_HOLD in the body tells this from a reservation that somebody else took
-back, which only `--again` makes once more. Reserving removes the line.
+first, and `reviewed --hold` does the same before it sets the status, while
+`--no-reserve` leaves a reservation as it is. A line with the time in the body
+tells a hold from a reservation that somebody cancelled, which only `--again`
+makes once more. Reserving removes the line.
 
 `advance` merges the base branch into the one of the given pull requests that is
 next, and only when nothing else is missing, so that the others are not updated
@@ -35,6 +36,7 @@ commit is exactly what Git makes of the merge.
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 import time
@@ -44,7 +46,8 @@ from urllib.parse import quote
 CONTEXT = "reviewed"
 DESCRIPTION = "Reviewed by the harness plugin"
 HELD = "Reviewed; held back until the merge is reserved"
-ON_HOLD = "<!-- merge-on-hold -->"
+ON_HOLD_RE = re.compile(r"^<!-- merge-on-hold (\S+) -->$\n?", re.MULTILINE)
+HOLD_SECONDS = 120
 PASSED = {"SUCCESS", "NEUTRAL", "SKIPPED"}
 UPDATE_TRIES = 20
 STALLED_SECONDS = 3600
@@ -75,7 +78,7 @@ query($owner: String!, $name: String!, $number: Int!) {
       timelineItems(last: 1, itemTypes: [
         AUTO_MERGE_ENABLED_EVENT, AUTO_SQUASH_ENABLED_EVENT, AUTO_REBASE_ENABLED_EVENT,
         AUTO_MERGE_DISABLED_EVENT
-      ]) { nodes { __typename } }
+      ]) { nodes { __typename ... on AutoMergeDisabledEvent { createdAt } } }
       commits(last: 1) { nodes { commit { oid statusCheckRollup { id } } } }
     }
   }
@@ -180,6 +183,21 @@ def parse_time(value):
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
+def held_at(body, cancelled):
+    """Whether the body says that this cancellation was only a hold.
+
+    A cancellation long after the line was written is somebody else's.
+    """
+    match = ON_HOLD_RE.search((body or "").replace("\r", ""))
+    if not match:
+        return False
+    try:
+        after = (cancelled - parse_time(match.group(1))).total_seconds()
+    except ValueError:
+        return False
+    return -HOLD_SECONDS <= after <= HOLD_SECONDS
+
+
 def latest_checks(nodes):
     """The newest result of each required check, by name and kind."""
     latest = {}
@@ -214,10 +232,15 @@ def summary(pr, contexts, threads, now):
     states = latest_checks(contexts).values()
     if any(state not in PASSED | {"PENDING", "EXPECTED"} for state in states):
         lacks.append("checks_failing")
-    on_hold = ON_HOLD in (pr["body"] or "")
-    disabled = any(
-        e["__typename"] == "AutoMergeDisabledEvent" for e in pr["timelineItems"]["nodes"]
+    cancelled = next(
+        (
+            parse_time(e["createdAt"])
+            for e in pr["timelineItems"]["nodes"]
+            if e["__typename"] == "AutoMergeDisabledEvent"
+        ),
+        None,
     )
+    on_hold = cancelled is not None and held_at(pr["body"], cancelled)
     since = parse_time(status["createdAt"]) if reviewed else now
     return {
         "id": pr["id"],
@@ -227,7 +250,7 @@ def summary(pr, contexts, threads, now):
         "base": pr["baseRefName"],
         "reserved": pr["autoMergeRequest"] is not None,
         "on_hold": on_hold,
-        "taken_back": disabled and not on_hold,
+        "taken_back": cancelled is not None and not on_hold,
         "reviewed": reviewed,
         "held": held,
         "reviewed_for": int((now - since).total_seconds()),
@@ -336,12 +359,13 @@ def open_at(repo, number, sha):
 
 
 def write_hold(repo, number, wanted):
-    """Add or remove the line ON_HOLD, and leave the rest of the body as it is."""
+    """Add or remove the line of a hold, and leave the rest of the body as it is."""
     path = f"repos/{repo}/pulls/{number}"
-    body = gh_json("api", path)["body"] or ""
-    if (ON_HOLD in body) == wanted:
-        return
-    changed = f"{body.rstrip()}\n\n{ON_HOLD}\n" if wanted else body.replace(ON_HOLD, "").rstrip()
+    body = (gh_json("api", path)["body"] or "").replace("\r", "")
+    changed = ON_HOLD_RE.sub("", body).rstrip()
+    if wanted:
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        changed += f"\n\n<!-- merge-on-hold {now} -->\n"
     gh("api", "-X", "PATCH", path, "--input", "-", payload={"body": changed})
 
 
@@ -380,10 +404,10 @@ def reviewed(args):
     default = settings["defaultBranchRef"]["name"]
     missing = branch_missing(args.repo, settings, pr["base"])
     marked = not missing or not branch_missing(args.repo, settings, default)
-    if args.no_reserve:
+    if marked and args.hold:
         take_back(args.repo, pr)
-    reserved = pr["reserved"] and not args.no_reserve
-    if not missing and not reserved and not args.no_reserve:
+    reserved = pr["reserved"] and not (marked and args.hold)
+    if not missing and not reserved and not args.no_reserve and not args.hold:
         reserved = request_merge(args, settings, pr)
     if marked:
         write_status(args.repo, args.sha, DESCRIPTION)
@@ -498,6 +522,7 @@ def arguments(argv=None):
         either.add_argument("--again", action="store_true")
         if name == "reviewed":
             either.add_argument("--no-reserve", action="store_true")
+            either.add_argument("--hold", action="store_true")
     command("hold", hold).add_argument("number", type=int)
     added = command("advance", advance)
     added.add_argument("--unreserved", action="store_true")
