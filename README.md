@@ -27,8 +27,9 @@ The steps of a playbook, such as reproducing a bug before fixing it, are part of
 | `/harness:refactor [light\|deep] [scope]` | Clean up (`light`) or restructure (`deep`) without changing behavior. Both also remove comments. |
 | `/harness:review-code [base]` | Review your change: `/code-review`, `/security-review` when it applies, both by a subagent on another model than the session's, questions to Codex and Gemini, and the principles in effect. Changes nothing. |
 | `/harness:review-pr <url>` | Review a PR as its reviewer: post findings as threads and follow them until they are fixed. |
-| `/harness:pr [base]` | Commit, push, and open a PR, with evidence and the risk of merging in its body. |
-| `/harness:babysit [number...]` | Review, open the PR when there is none, and watch it until every finding is closed, CI is green, and it can be merged. Never merges. `off` stops the watch. |
+| `/harness:pr [base]` | Commit, review, fix what the review finds, push, and open a PR, or one per part of an agreed split, with evidence and the risk of merging in its body. Reserves the merge where GitHub [merges by itself](#let-github-merge). |
+| `/harness:babysit [number...]` | Run `pr` when there is no PR, and watch it until every finding is closed, CI is green, and it can be merged. Reviews its own fixes before pushing them. Never merges. `off` stops the watch. |
+| `/harness:babysit all [except number...]` | The same for every open PR of yours, those opened later included, in a worktree of its own, until `off`. |
 | `/harness:babysit check [url\|number]` | Judge once whether any PR can be merged, and which parts a human has to look at. Changes nothing. |
 | `/harness:merged [local]` | After you merge: update the default branch and delete merged branches, local and on origin. `local` pulls the current branch and leaves origin alone. |
 | `/harness:find-bugs [range] [path...]` | Hunt for defects in the whole codebase or a commit range. Never changes code. |
@@ -55,7 +56,7 @@ This sends the diff, and files the models read, to OpenAI and Google, also from 
 ```text
 /harness:tackle <task>    do the work
 /harness:refactor light   clean up and remove comments (or deep, when tackle recommends it)
-/harness:babysit          review, open the PR, close every finding
+/harness:babysit          review and open the PR (with pr), close every finding
 /harness:merged           after you merge
 ```
 
@@ -63,6 +64,24 @@ This sends the diff, and files the models read, to OpenAI and Google, also from 
 - Answer `/harness:babysit` when Claude asks whether to open the work as several PRs: it opens them as proposed, after the review, and watches them all.
 - After `/clear`, call `/harness:tackle` again: the clear removes its playbook. The principles are injected again by themselves.
 - Try `/harness:fix-issues` on two or three issue numbers first. Its branches, label, and markers on GitHub are named `burndown`, and those of `babysit` and `review-pr` are named `shepherd` and `pr-review`, after the former skills, so that PRs and issues from before the rename are still recognized.
+
+### Develop and look after PRs in separate sessions
+
+- **Developing sessions** end with `/harness:pr`: it reviews the change and opens the PR.
+- **One other session** runs `/harness:babysit all` in the main checkout. It repairs CI, answers findings, and resolves conflicts on every open PR of yours. It does not review PRs as a whole. A draft is left alone.
+
+### Let GitHub merge
+
+Without this setup, you merge. With it, GitHub merges a PR once its own rules are met, one at a time, and no agent runs a merge. In the repository's settings:
+
+1. Under **General**, select **Allow auto-merge**.
+2. Under **Rules**, add a ruleset for the default branch with:
+   - **Require a pull request before merging**, with no required approvals when you work alone, and **Require conversation resolution before merging**.
+   - **Require status checks to pass**, with your CI jobs and a status named `reviewed`, and **Require branches to be up to date before merging**. Give each job a unique name: jobs that share one cannot be required one by one.
+
+`pr` and `babysit` set `reviewed` on a commit only after a review saw its code, so every push takes it away. A question to you is an unresolved thread on the PR. After a merge, `babysit` takes the default branch into the next PR only; without a `babysit` or `fix-issues` session, a PR that fell behind waits.
+
+With the ruleset, nobody pushes to the default branch directly, and a PR opened without `pr` needs `/harness:pr` on its branch, or the `reviewed` status set by hand.
 
 ### Parallel bug fixes
 

@@ -33,6 +33,7 @@ OWN_COMMENT = "<!-- burndown"
 OWN_BRANCHES = "burndown/"
 OWN_WORKTREE_RE = re.compile(r"burndown(-\d+)?")
 REVIEWED_RE = re.compile(r"<!-- burndown-reviewed ([0-9a-f]+) -->")
+REVIEWED_STATUS = "reviewed"
 ACK_RE = re.compile(r"<!-- burndown-ack (\S+) -->")
 INSIDERS = {"MEMBER", "COLLABORATOR"}
 NOT_RUN = {"SKIPPED", "NEUTRAL"}
@@ -458,9 +459,26 @@ def overlap_with_base(repo, base, head):
     return sorted(ours & theirs)
 
 
+def split_reviewed(rollup):
+    """The checks without the review status, and whether that status is set.
+
+    It is no CI result: counted as one, it would make a PR look green before any
+    check has run.
+    """
+    status = [i for i in rollup if i.get("context") == REVIEWED_STATUS]
+    return (
+        [i for i in rollup if i.get("context") != REVIEWED_STATUS],
+        any(bucket(i) == "passed" for i in status),
+    )
+
+
 def is_reviewed(pr):
-    """Whether the body names the present head as the commit that the reviews saw."""
-    return pr["headRefOid"] in REVIEWED_RE.findall(pr["body"] or "")
+    """Whether the reviews saw the present head.
+
+    The body names it, or it has the status that auto_merge.py sets, which also
+    follows a review to the commit that only merged the base in.
+    """
+    return pr["reviewed_status"] or pr["headRefOid"] in REVIEWED_RE.findall(pr["body"] or "")
 
 
 def blockers(pr, checks, settled, findings, objectors, foreign):
@@ -497,11 +515,15 @@ def blockers(pr, checks, settled, findings, objectors, foreign):
 
 
 def foreign_commits(repo, number, me):
-    """Commits that another account made. One without an account is not listed."""
+    """Commits that another account made. One without an account is not listed.
+
+    GitHub commits as web-flow when it merges the base in for `me`, the author.
+    """
     return [
         c["sha"]
         for c in paginated(f"repos/{repo}/pulls/{number}/commits?per_page=100")
         if login(c["committer"]) not in (None, me)
+        and not (login(c["committer"]) == "web-flow" and login(c["author"]) == me)
     ]
 
 
@@ -596,7 +618,7 @@ def pull_request(args):
         "mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,"
         "isCrossRepository,author,mergeCommit",
     )  # fmt: skip
-    rollup = pr.pop("statusCheckRollup") or []
+    rollup, pr["reviewed_status"] = split_reviewed(pr.pop("statusCheckRollup") or [])
     if pr["state"] != "OPEN":
         return {"pr": pr, "gate": pr["state"].lower()}
     me = gh_json("api", "user")["login"]

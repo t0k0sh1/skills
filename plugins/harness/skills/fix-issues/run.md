@@ -6,7 +6,7 @@ Run this once per wake-up, and whenever a worker finishes. Read the approval and
 
 The run file is the memory of the run, because the conversation may be summarized and the session may end at any point. Read it at the start of the pass and write every change to it at once. When it disagrees with GitHub, GitHub is right.
 
-- `State` (`running`, `draining`, or `stopped` with the reason), `Owner`, `Mode` (`normal` or `fast`), number of workers, merge method, start time, time of the last pass, scope
+- `State` (`running`, `draining`, or `stopped` with the reason), `Owner`, `Mode` (`normal` or `fast`), number of workers, merge method, `Gated` (`yes` or `no`), start time, time of the last pass, scope
 - `Queue`: issue numbers in order
 - `Workers`: for each running worker its worktree, task with the issue or PR, agent ID, and start time; and a review in the session, with its worktree, the PR, and its start time; or none
 - `Open PRs`: number, issue, branch, head SHA that the run pushed, agent ID of its worker, critical areas, rounds, open findings of a review in the session, what it waits for and since when
@@ -23,6 +23,13 @@ A worktree is **free** when no entry in `Workers` names it. A PR or issue is **t
 **Draining.** While `State` is `draining`, the run starts no issue from the queue and does not look for new ones. An issue that a step puts back in the queue stays there for the next run. Everything else goes on as usual: running workers finish, open PRs are fixed, rebased, and merged, and a merge that turns the default branch red is reverted. The other cases under **End** still end it, with work unfinished.
 
 **Owner.** Before each pass, before starting a worker, and before a merge, compare `Owner` with the token in the loop prompt. If they differ, another session has taken the run over: call `ScheduleWakeup` with `stop: true`, go back to the main checkout with `cd`, change nothing, and say so.
+
+**Gated.** `Gated` is `yes` when GitHub merges by its own rules: the default branch requires the `reviewed` status, resolved conversations, and usually a branch that is up to date. `auto_merge.py` is `../pr/scripts/auto_merge.py`. Then, in addition to the rest of this file:
+
+- Wherever a `burndown-reviewed` marker is written for a head, by a worker or in the session, the status goes on that commit too, right after the push and the body: `python3 <auto_merge.py> reviewed --repo <owner>/<repo> <number> --sha <head> --no-reserve`. Never without the marker's conditions. A session can end between the two: whenever `burndown.py pr` shows a marker for the present head but `pr.reviewed_status` false, set the status before you act on the gate.
+- A PR that has only `behind_base` in `fix` is not a worker task, because each merge puts all the others behind again. When step 3 of **Pass** finds nothing to merge and step 2 holds up nothing, run `python3 <auto_merge.py> advance --repo <owner>/<repo> --unreserved <number>...` once, with the `Open PRs` that are not taken, do not wait for a person, have an issue in scope or are reverts, and have nothing in `fix` but `behind_base` and nothing in `wait` but `checks_pending`, `settling`, `mergeable_unknown`, or `blocked_by_branch_rule`. It takes the default branch into the one PR that is next; record the new head SHAs from `updated` and `finished`. When `updated.marked` is false, that PR waits for a person, and so does one in `stalled`.
+- A head SHA that differs from the recorded one can be an update that a session did not live to record. Before step 3 of **Pass** takes it for somebody else's push: when `foreign_commits` is empty and `pr.reviewed_status` is false, run `advance --unreserved` for that number alone. When the status was there already, or `finished` or `updated` lists the PR with `marked` true, record the new SHA and go on with the PR.
+- A revert is reviewed like any other change before it gets the marker and the status: see **Revert** in `worker.md`.
 
 ## Pass
 
@@ -71,7 +78,7 @@ Take a free worktree, and create it as step 4 of **Start** in `SKILL.md` says if
 
 Run `cd <worktree>` as a command of its own, and check with `pwd` that it holds, before each `Agent` call and also before each `SendMessage` that continues a worker. A worker runs in the directory that this session is in at that moment and stays there when the session moves on; one that is continued runs where the session is then, not where it ran before. The review skills read the diff from there: `security-review` takes no range, so that a worker started elsewhere reviews an empty diff or another worker's change. So start workers one by one, never two in the same message. Record each in `Workers` before the next one, and tell a continued worker which worktree it has now.
 
-Use the Agent tool with `general-purpose`, in the background, without a `model`, so that it runs on the session's model. One fresh agent per issue keeps the issues out of each other's context. The prompt gives: the absolute path of `worker.md` to read first, the repository, the default branch, the worktree, the run file and the `Owner` token, and the task (fix issue N, address the blockers of PR N, find the merge at fault with the suspects and the failed checks, or revert PR N, or several, with their merge commits and merge method). For a PR, tell it to run `burndown.py pr` itself instead of pasting findings; only the findings of a review in the session, which are not on GitHub, go into the prompt.
+Use the Agent tool with `general-purpose`, in the background, without a `model`, so that it runs on the session's model. One fresh agent per issue keeps the issues out of each other's context. The prompt gives: the absolute path of `worker.md` to read first, the repository, the default branch, the worktree, the run file and the `Owner` token, whether the run is gated, and the task (fix issue N, address the blockers of PR N, find the merge at fault with the suspects and the failed checks, or revert PR N, or several, with their merge commits and merge method). For a PR, tell it to run `burndown.py pr` itself instead of pasting findings; only the findings of a review in the session, which are not on GitHub, go into the prompt.
 
 When it finishes, take it out of `Workers`, and check its result before recording it:
 
@@ -93,7 +100,7 @@ This is for a PR of this run that is `unreviewed`. Step 5 of **Pass** starts it.
 2. Clear the worktree as in step 2 of **Issue** in `worker.md`, and if the local branch has commits that `origin` does not have, keep them on a `burndown/leftover-<name of the worktree>-<UTC time>` branch. Run `git fetch origin` and `git switch -C <branch> origin/<branch>`, because a local branch can be older than the PR, and check that `git rev-parse HEAD` is the recorded head SHA.
 3. Run the `harness:review-code` skill with args `origin/<default branch> branch=<branch> worktree=<worktree> only=<names>`, where the names are those in `Reviews pending`. Without that line, leave out `only=`.
 4. When all have returned, compare `Owner` again, and check that `git rev-parse HEAD` in the worktree and the head on GitHub are still the SHA you reviewed. If one is not, the reviews do not count. A review that saw no changed files did not run.
-5. Record the findings about the change that hold or are **unclear** under the PR in `Open PRs`; a worker gets them in its prompt and settles the unclear ones. This counts as a round under step 5 of **Pass**, with its limits, and the findings are deleted when the worker has pushed. Without findings, remove `Reviews pending` from the body, end it with `<!-- burndown-reviewed <full head SHA> -->`, and mark the PR ready if it is a draft.
+5. Record the findings about the change that hold or are **unclear** under the PR in `Open PRs`; a worker gets them in its prompt and settles the unclear ones. This counts as a round under step 5 of **Pass**, with its limits, and the findings are deleted when the worker has pushed. Without findings, remove `Reviews pending` from the body, end it with `<!-- burndown-reviewed <full head SHA> -->`, set the status when the run is gated (**Gated**), and mark the PR ready if it is a draft.
 
 However this ends, take the review out of `Workers`. If a review other than `second-opinion` cannot run or has not returned after an hour, record in `Open PRs` that the PR waits for a person because of it. That is not a failure of the issue: it does not go back to the queue, and `Failures in a row` stays as it is.
 
@@ -101,8 +108,8 @@ However this ends, take the review out of `Workers`. If a review other than `sec
 
 1. Run `burndown.py pr` again right before merging, because findings and checks can change without a new commit. It must still say `ready`, with the recorded head SHA, and the PR's issue must be in scope.
 2. If `base_overlap` is null or lists source files, do not merge: the default branch changed the same files after CI ran, and the PR needs a rebase first. Documentation and changelog files do not count.
-3. `gh pr merge <number> --repo <owner>/<repo> --squash --match-head-commit <headRefOid>`, or `--merge` when that is the method in the run file.
-4. Read the merge commit with `gh pr view` and record it as `pending`.
+3. When `Gated` is `no`: `gh pr merge <number> --repo <owner>/<repo> --squash --match-head-commit <headRefOid>`, or `--merge` when that is the method in the run file. When it is `yes`: `python3 <auto_merge.py> reserve --repo <owner>/<repo> <number> --sha <headRefOid> --method squash`, or `merge`; GitHub does the merge.
+4. Read the state and the merge commit with `gh pr view` and record it as `pending`. When `reserve` says `reserved` false and the PR is open, somebody took the reservation back: the PR waits for a person, its branch stays, and steps 5 and 6 are left out. If a reserved PR is still open, record that in `Open PRs`, reserve no other one, and go on with step 6 of **Pass** and a delay of 60 seconds: step 1 of the next pass records the merge, and steps 5 and 6 here follow then.
 5. If a worktree of the run has the branch checked out, detach it there (`git -C <worktree> switch --detach`). Delete the branch, on `origin` if it still exists and locally with `git branch -D`.
 6. If the PR was partial, run `burndown.py queue` for its issue. When it says `ready`, the questions about the rest were never posted: queue the issue again.
 
