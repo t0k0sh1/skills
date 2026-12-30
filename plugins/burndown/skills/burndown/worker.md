@@ -42,10 +42,10 @@ Write no comments. When your code seems to need one, rename, extract, or restruc
 - behavior forced by an external dependency, platform, or protocol that the code cannot change
 - tool directives, and lint suppressions whose rule is wrong for this case; for a rule that protects correctness or safety, fix the code instead
 - doc comments that define a public API contract
-- links to an issue or spec that explains a constraint the code cannot express
+- trace references: an ID, section number, or link that ties code or a test to a requirement, design item, spec, decision record, test case, or issue, such as `// REQ-012`. Add one only where the repository already uses them or for a constraint the code cannot express. Never delete an existing one: move it with its code, and if your change makes it no longer match, leave it and say so in the PR body
 - comments that the repository's instructions require, such as the reason next to a skipped mutant
 
-This covers the lines you add or change, tests included. Leave comments on other lines alone, except those that your change made false: look next to the changed code and wherever the changed names or behavior are described, and correct or cut only the false part.
+This covers the lines you add or change, tests included. Leave comments on other lines alone, except those that your change made false: look next to the changed code and wherever the changed names or behavior are described, and correct or cut only the false part, except in trace references.
 
 ## Ask
 
