@@ -11,18 +11,18 @@ PREAMBLE = re.compile(r"# .*|## Adopted|Earlier entries win over later ones\..*"
 DEFAULT_INTRO = (
     "HARNESS PRINCIPLES (injected by the harness plugin). This project has not adopted "
     "its own, so these defaults decide how to work when a request leaves it open, in "
-    "every task and without being asked for. The user's instructions and the project's "
-    "own rules win over them. An earlier one wins over a later one. One that is about "
-    "tests, PRs, or measurements does not apply where the project has none. When one "
-    "changes a decision, name it."
+    "every task and without being asked for. The user's instructions, the steps of a skill "
+    "in use, and the project's own rules win over them. An earlier one wins over a later "
+    "one. One that is about tests, PRs, or measurements does not apply where the project "
+    "has none and the task adds none. When one changes a decision, name it."
 )
 ADOPTED_NOTE = (
     "HARNESS PRINCIPLES (injected by the harness plugin). This project has adopted its "
     "principles in {path}: read that file if it is not in your context. They decide how "
     "to work when a request leaves it open, in every task and without being asked for. "
     "Only the principles in it are in effect, and an earlier one wins over a later one. "
-    "The user's instructions win over them. When one changes a decision, cite its ID, or "
-    "its name when it has none."
+    "The user's instructions and the steps of a skill in use win over them. When one "
+    "changes a decision, cite its ID, or its name when it has none."
 )
 
 

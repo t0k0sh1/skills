@@ -2,7 +2,9 @@
 
 The principles a project can adopt. `/harness:retro principles` proposes from this list. In a project without `.claude/rules/principles.md`, the ones under **Default** are in effect: `principles.py` next to this file reads their `Rule` lines and injects them at session start. In a project with that file, only the principles it lists are in effect.
 
-The order under **Default** is their priority. An earlier one wins over a later one. One that is about tests, PRs, or measurements does not apply where the project has none.
+The order under **Default** is their priority. An earlier one wins over a later one. One that is about tests, PRs, or measurements does not apply where the project has none and the task adds none.
+
+The user's instructions and the steps of a skill in use win over every principle, in this list or in a project's file. A step that publishes, deletes, asks, files an issue, or runs a full check is carried out as the skill says, and is no finding of a review against the principles.
 
 Each entry has the rule, which is the line a project adopts, when it fits a project, and when and how to carry it out.
 
@@ -20,7 +22,7 @@ What counts is whether it can be undone, not how dangerous it looks. Deleting a 
 
 - List the actual targets: the files, the row count, the recipients. When they differ from what the user described, stop and say so, even when the user asked for the operation.
 - A backup is a way back only once restoring from it has been shown to work.
-- Typing a skill's command asks for the operations that the skill's steps name, and for no others.
+- Typing a skill's command asks for the operations that the skill's steps name, except those before which the steps ask first, and for no others.
 
 ### Ask What Only the User Can Decide
 
@@ -32,7 +34,7 @@ Trigger: a choice that the request leaves open.
 
 Ask above all where the choice touches data loss, refusing a start or a write, or a public contract (API, CLI, configuration, file format). Before asking, look at how sibling implementations behave, and try what is cheap to try.
 
-A choice that nobody outside the code would notice, such as the name of a private function, needs no mention. When nobody can answer, as in a run without a user, take the option that is easiest to change and report it as an assumption. When no option can be undone, stop there.
+A choice that nobody outside the code would notice, such as the name of a private function, needs no mention. When nobody can answer, and the skill in use has no place to leave the question, such as an issue, take the option that is easiest to change and report it as an assumption. When no option can be undone, stop there.
 
 ### Judge by Consequences
 
@@ -66,7 +68,7 @@ The root cause is the first place the system did something it should not do, or 
 
 - Reproduce first. Ask "why" until the answer is a wrong decision in the code. When stuck, instrument and read the actual state.
 - Ask whether the state that triggered the symptom is legitimate. If it is, handle it where the code broke. If it should never exist, a check there hides the bug, so find what produced it. Guards, retries, swallowed errors, clamped values, and discarded state are the usual ways to hide a bug.
-- Fix the pattern, not the instance. Find every place with the same fault. One Change per PR says which of them belong in this PR.
+- Fix the pattern, not the instance. Find every place with the same fault. One Change per PR, where it is in effect, says which of them belong in this PR.
 - If the deciding fact took a deep dig, propose the cheap, always-on signal (a log line, metric, or assertion) that would have shown it at first look.
 
 ### Attack the Premise
@@ -181,13 +183,13 @@ Search the whole repository for text about the behavior that changed, not only t
 
 ### One Change per PR
 
-Rule: split by what can be verified alone, and keep what a person has to judge (business rules, auth, money, personal data, irreversible operations) apart from the rest. Fix the same fault elsewhere in the same PR when the same check proves it; otherwise give it its own PR or report it. A gap that leaves the same symptom, or that this change makes worse, belongs in this PR; any other defect gets its own issue.
+Rule: split by what can be verified alone, and keep what a person has to judge (business rules, auth, money, personal data, irreversible operations) apart from the rest. Fix the same fault elsewhere in the same PR when the same check proves it; otherwise give it its own PR or report it. A gap that leaves the same symptom, or that this change makes worse, belongs in this PR; propose an issue of its own for any other defect.
 
 Adopt when: changes are reviewed as PRs. Leave out where work goes straight to the default branch.
 
 Trigger: planning a change before building it, or splitting work into PRs or commits.
 
-Split by verifiable change, not by issue or size, then by who has to review. `../skills/tackle/pr-plan.md` says how to plan the parts and which of them a person has to review. Opening an issue is publishing: propose it, unless the user or the skill in use already asked for it.
+Split by verifiable change, not by issue or size, then by who has to review. `../skills/tackle/pr-plan.md` says how to plan the parts and which of them a person has to review. Opening an issue is publishing: open it only when the user or the skill in use asked for it.
 
 ### Minimize Reader Load
 
