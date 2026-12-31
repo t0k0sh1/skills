@@ -1,5 +1,6 @@
 """Run tidy.py against real git repositories, with a stand-in for `gh`."""
 
+import itertools
 import json
 import os
 import subprocess
@@ -332,6 +333,96 @@ class TidyTest(unittest.TestCase):
         self.assertEqual(self.git(self.work, "rev-parse", "main"), main)
         self.assert_kept(result, "current", "local", "checked out in a worktree")
 
+    def test_after_merge_returns_to_the_default_branch_and_leaves_origin_alone(self):
+        self.push_branch("done")
+        self.merge("done", "squash")
+        result = self.tidy("--after-merge", "1")
+        self.assertEqual((result["problems"], result["stayed"]), ([], None))
+        self.assertEqual(result["now_on"], "main")
+        self.assert_branches(local=[], remote=["done"])
+        self.assertEqual(
+            self.git(self.work, "rev-parse", "main"), self.git(self.origin, "rev-parse", "main")
+        )
+
+    def assert_stays(self, branch, reason):
+        head = self.git(self.work, "rev-parse", "HEAD")
+        result = self.tidy("--after-merge", "1")
+        self.assertIn(reason, result["stayed"])
+        self.assertEqual(result["now_on"], branch)
+        self.assertEqual(self.git(self.work, "rev-parse", "HEAD"), head)
+        self.assertIn(branch, self.branches(self.work))
+
+    def test_after_merge_stays_on_a_merged_branch_with_new_commits(self):
+        self.push_branch("done")
+        self.merge("done", "squash")
+        self.commit(self.work, "unpushed")
+        self.assert_stays("done", "commits that are not in its merged PR")
+
+    def test_after_merge_stays_with_uncommitted_changes_to_tracked_files(self):
+        self.push_branch("done")
+        self.merge("done", "squash")
+        (self.work / "initial").write_text("mine")
+        self.assert_stays("done", "uncommitted changes")
+        self.assertEqual((self.work / "initial").read_text(), "mine")
+
+    def test_after_merge_does_not_pull_a_branch_of_other_work(self):
+        self.push_branch("done")
+        self.merge("done", "squash")
+        self.push_branch("other")
+        self.git(self.work, "reset", "--quiet", "--hard", "HEAD~1")
+        self.assert_stays("other", "not known to be the branch of a merged PR")
+        self.assertNotIn("done", self.branches(self.work))
+
+    def test_after_merge_does_not_overwrite_an_ignored_file(self):
+        self.push_branch("done")
+        self.merge("done", "squash")
+        self.commit(self.server, "notes")
+        self.git(self.server, "push", "--quiet", "origin", "HEAD:main")
+        self.git(self.work, "fetch", "--quiet")
+        self.git(self.work, "branch", "--quiet", "-f", "main", "origin/main")
+        (self.work / ".git/info/exclude").write_text("notes\n")
+        (self.work / "notes").write_text("mine")
+        result = self.tidy("--after-merge", "1")
+        self.assertIn("could not switch to main", result["problems"][0])
+        self.assertEqual((self.work / "notes").read_text(), "mine")
+
+    def test_after_merge_leaves_the_branches_of_another_watch(self):
+        self.git(self.work, "switch", "--quiet", "-c", "babysit/1")
+        self.commit(self.work, "fix")
+        self.git(self.work, "push", "--quiet", "origin", "babysit/1:main")
+        self.git(self.work, "switch", "--quiet", "main")
+        result = self.tidy("--after-merge", "1")
+        self.assert_kept(result, "babysit/1", "local", "a babysit watch may still use it")
+        self.assertIn("babysit/1", self.branches(self.work))
+
+    def test_after_merge_deletes_a_merged_branch_named_like_a_watch_branch(self):
+        self.push_branch("babysit/tidy")
+        self.merge("babysit/tidy", "squash")
+        self.tidy("--after-merge", "1")
+        self.assert_branches(local=[], remote=["babysit/tidy"])
+
+    def test_keeps_a_branch_that_moved_while_it_was_judged(self):
+        self.push_branch("done")
+        self.merge("done", "squash")
+        self.git(self.work, "switch", "--quiet", "main")
+        old = self.git(self.work, "rev-parse", "done")
+        new = self.git(self.work, "commit-tree", "-p", old, "-m", "late", f"{old}^{{tree}}")
+        gh = self.tmp / "bin/gh"
+        move = f"import subprocess\nsubprocess.run(['git', 'branch', '-f', 'done', '{new}'])\n"
+        gh.write_text(
+            FAKE_GH.replace(
+                'elif args[:2] == ["pr", "list"]:\n',
+                f"""\
+elif args[:2] == ["pr", "list"]:
+    if option("--base"):
+        exec({move!r})
+""",
+            )
+        )
+        result = self.tidy("--local")
+        self.assert_kept(result, "done", "local", "changed while it was being checked")
+        self.assertEqual(self.git(self.work, "rev-parse", "done"), new)
+
     def test_changes_nothing_without_a_mode(self):
         self.push_branch("done")
         self.merge("done", "squash")
@@ -354,10 +445,11 @@ class TidyTest(unittest.TestCase):
         self.git(self.work, "worktree", "add", "--quiet", "-b", "other", str(linked))
         (linked / "sub").mkdir()
         refs = self.git(self.work, "for-each-ref")
-        for cwd in (linked, linked / "sub"):
-            with self.subTest(cwd.name):
+        modes = (["--everywhere"], ["--after-merge", "1"])
+        for cwd, mode in itertools.product((linked, linked / "sub"), modes):
+            with self.subTest(cwd.name, mode=mode[0]):
                 done = subprocess.run(
-                    (sys.executable, str(TIDY), "--everywhere"),
+                    (sys.executable, str(TIDY), *mode),
                     cwd=cwd,
                     env=self.env,
                     capture_output=True,

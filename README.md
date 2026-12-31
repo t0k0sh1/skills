@@ -28,7 +28,7 @@ The steps of a playbook, such as reproducing a bug before fixing it, are part of
 | `/harness:review-code [base]` | Review your change: `/code-review`, `/security-review` when it applies, both by a subagent on another model than the session's, questions to Codex and Gemini, and the principles in effect. Changes nothing. |
 | `/harness:review-pr <url>` | Review a PR as its reviewer: post findings as threads and follow them until they are fixed. |
 | `/harness:pr [base]` | Commit, review, fix what the review finds, push, and open a PR, or one per part of an agreed split, with evidence and the risk of merging in its body. Reserves the merge where GitHub [merges by itself](#let-github-merge). |
-| `/harness:babysit [number...]` | Run `pr` when there is no PR, and watch it until every finding is closed, CI is green, and it can be merged. Reviews its own fixes before pushing them. Never merges. `off` stops the watch. |
+| `/harness:babysit [number...]` | Run `pr` when there is no PR, and watch it until every finding is closed, CI is green, and it can be merged. Reviews its own fixes before pushing them. Never merges. Where GitHub [merges by itself](#let-github-merge), it ends by updating the default branch and deleting merged local branches. `off` stops the watch. |
 | `/harness:babysit all [except number...]` | The same for every open PR of yours, those opened later included, in a worktree of its own, until `off`. |
 | `/harness:babysit check [url\|number]` | Judge once whether any PR can be merged, and which parts a human has to look at. Changes nothing. |
 | `/harness:merged [local]` | After you merge: update the default branch and delete merged branches, local and on origin. `local` pulls the current branch and leaves origin alone. |
@@ -80,6 +80,8 @@ Without this setup, you merge. With it, GitHub merges a PR once its own rules ar
    - **Require status checks to pass**, with your CI jobs and a status named `reviewed`, and **Require branches to be up to date before merging**. Give each job a unique name: jobs that share one cannot be required one by one.
 
 `pr` and `babysit` set `reviewed` on a commit only after a review saw its code, so every push takes it away. A question to you is an unresolved thread on the PR. After a merge, `babysit` takes the default branch into the next PR only; without a `babysit` or `fix-issues` session, a PR that fell behind waits.
+
+When `/harness:babysit` ends after such a merge, it switches from the merged branch to the default branch, pulls, and deletes merged local branches. It leaves origin alone: select **Automatically delete head branches** under **General**, or run `/harness:merged`. It stays on a branch that has new commits or uncommitted changes, or that belongs to other work, and does nothing in a linked worktree. `/harness:babysit all` and `off` never tidy up: run `/harness:merged` in the main checkout.
 
 With the ruleset, nobody pushes to the default branch directly, and a PR opened without `pr` needs `/harness:pr` on its branch, or the `reviewed` status set by hand.
 

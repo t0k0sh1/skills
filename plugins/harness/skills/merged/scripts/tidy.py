@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """Return to the default branch after a merge and delete the merged branches.
 
-Usage: tidy.py --everywhere | --local
+Usage: tidy.py --everywhere | --local | --after-merge NUMBER...
 
 With --local it pulls the current branch, fast-forward only, and deletes local
 branches: it neither switches branches nor changes anything on a remote. With
 --everywhere it also deletes branches on origin, and refuses to run in a linked
-worktree. Without either, it exits with an error and changes nothing.
+worktree. With --after-merge it returns to the default branch only from the branch
+of one of these merged pull requests, and stays, without a pull, on a branch that
+somebody still works on; it deletes local branches only, except the
+`babysit/<number>` ones of a watch in another worktree, and refuses to run in a
+linked worktree. Without a mode, it exits with an error and changes nothing.
 
 Acts on the repository of the current directory and its `origin` remote without
 asking, and prints what it did as JSON. A branch is deleted only when its work
@@ -33,6 +37,7 @@ LONG_LIVED_RE = re.compile(
 )
 OWN_WORK_RE = re.compile(r"(commit|cherry-pick|revert|am)\b")
 SCP_URL_RE = re.compile(r"^(?:[^@/]+@)?([^:/]+):(?!//)(.+)$")
+WATCH_BRANCH_RE = re.compile(r"babysit/\d+")
 JOBS = 8
 
 
@@ -333,6 +338,27 @@ def switch_and_update(default, main_ref, result):
     fast_forward(main_ref)
 
 
+def reason_to_stay(github, default, numbers):
+    """Return why the checkout must not leave its branch, or None."""
+    branch = run("git", "branch", "--show-current")
+    if branch == default:
+        return None
+    if not branch:
+        return "HEAD is detached"
+    merged = [
+        pr
+        for pr in (github.prs_from(branch) if github else [])
+        if pr["number"] in numbers and pr["state"] == "MERGED"
+    ]
+    if not merged:
+        return f"{branch} is not known to be the branch of a merged PR of this watch"
+    if not any(contains(pr["headRefOid"], "HEAD") for pr in merged):
+        return f"{branch} has commits that are not in its merged PR"
+    if run("git", "status", "--porcelain", "--untracked-files=no"):
+        return "tracked files have uncommitted changes"
+    return None
+
+
 def pull(default, result):
     """Fast-forward the current branch to its upstream, if it has one that still exists."""
     branch = run("git", "branch", "--show-current")
@@ -397,6 +423,9 @@ def delete_local(rows, result):
             row["reason"] += ", but it is checked out in a worktree"
             result["kept"].append(row)
             continue
+        if heads("refs/heads/").get(row["branch"]) != row["sha"]:
+            result["kept"].append({**row, "reason": "it changed while it was being checked"})
+            continue
         announce("local", row)
         try:
             run("git", "branch", "--quiet", "-D", "--", row["branch"])
@@ -414,10 +443,17 @@ def split(where, verdicts, result):
     return doomed
 
 
-def tidy(github, default, local_only, result):
+def tidy(github, default, local_only, after_merge, result):
     main_ref = f"refs/remotes/origin/{default}"
     main_oid = run("git", "rev-parse", main_ref)
-    if local_only:
+    if after_merge:
+        try:
+            result["stayed"] = reason_to_stay(github, default, after_merge)
+            if not result["stayed"]:
+                switch_and_update(default, main_ref, result)
+        except CommandError as error:
+            result["problems"].append(f"could not switch to {default} or update it: {error}")
+    elif local_only:
         try:
             pull(default, result)
         except CommandError as error:
@@ -453,15 +489,16 @@ def tidy(github, default, local_only, result):
         on_remote = {row["branch"] for row in result["kept"]}
 
     locals_ = {name: tip for name, tip in heads("refs/heads/").items() if name != default}
+
+    def judge(name, tip):
+        if after_merge and WATCH_BRANCH_RE.fullmatch(name):
+            return False, "a babysit watch may still use it", None
+        return judge_local(github, name, tip, main_oid, remotes, protected, name in on_remote)
+
     delete_local(
         split(
             "local",
-            judge_all(
-                lambda name, tip: judge_local(
-                    github, name, tip, main_oid, remotes, protected, name in on_remote
-                ),
-                locals_,
-            ),
+            judge_all(judge, locals_),
             result,
         ),
         result,
@@ -481,10 +518,19 @@ def main():
         action="store_true",
         help="pull the current branch and delete only local branches; leave origin alone",
     )
-    local_only = parser.parse_args().local
+    mode.add_argument(
+        "--after-merge",
+        type=int,
+        nargs="+",
+        metavar="NUMBER",
+        help="return from the branch of one of these merged PRs and delete only local branches",
+    )
+    args = parser.parse_args()
+    after_merge = args.after_merge
+    local_only = args.local or bool(after_merge)
     try:
         run("git", "rev-parse", "--show-toplevel")
-        if not local_only and in_linked_worktree():
+        if not args.local and in_linked_worktree():
             raise CommandError("this is a linked worktree; run it in the main checkout instead")
         run("git", "fetch", "--quiet", "--prune", "origin")
     except CommandError as error:
@@ -514,7 +560,7 @@ def main():
         sys.exit(f"nothing was changed: origin/{default} does not exist")
 
     try:
-        tidy(github, default, local_only, result)
+        tidy(github, default, local_only, after_merge, result)
     except CommandError as error:
         result["problems"].append(f"stopped partway: {error}")
     finally:

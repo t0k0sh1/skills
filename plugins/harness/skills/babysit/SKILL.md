@@ -1,6 +1,6 @@
 ---
 name: babysit
-description: Take pull requests to the point where they can be merged. Opens the PR with `pr`, which reviews it, when the work has none, then watches it on a self-paced /loop and closes every finding, conflict, and CI failure. `all` watches every open PR of yours in a worktree of its own, those opened later included, until `off`. Never merges; where the repository is set up for it, GitHub does. `check` only judges whether a PR can be merged and what a human has to look at. `off` stops the watch.
+description: Take pull requests to the point where they can be merged. Opens the PR with `pr`, which reviews it, when the work has none, then watches it on a self-paced /loop and closes every finding, conflict, and CI failure. `all` watches every open PR of yours in a worktree of its own, those opened later included, until `off`. Never merges; where the repository is set up for it, GitHub does, and when the watch ends after such a merge, it returns to the default branch, pulls, and deletes the merged local branches. `check` only judges whether a PR can be merged and what a human has to look at. `off` stops the watch.
 argument-hint: "[pr-number... | all [except pr-number...] | check [pr-url | number] | off]"
 disable-model-invocation: true
 ---
@@ -43,7 +43,7 @@ Reviewing the change and creating its PR belong to `pr`; the watch starts from a
    - **Otherwise:** the open PR of the current branch, when there is one and `git status --porcelain` and `git log @{upstream}..HEAD` are both empty. In every other case run the `harness:pr` skill first: it reviews the work, splits it when that was agreed in this conversation, and opens the PR or brings it up to date. Invoking `babysit` approves that, a push to the branch's open PR and a proposed split included, even as the reply to "may I open these PRs?", so `pr` does not ask about those again. Then watch every PR it reports. If it opened none, say why and stop.
 2. Start one watch for all the PRs: run the `loop` skill with no interval and this prompt, filled in, with parents listed before the PRs stacked on them:
    `Watch PRs of <owner>/<repo>: #<number> (branch <branch>, base <base>), ...: read <absolute path of watch.md> and run one pass. Started <UTC timestamp>.`
-3. Tell the user the URL of each PR, which ones need their review, which PR is stacked on which, which PR closes each issue and so has to be merged last, which ones GitHub will merge by itself, and that the watch has started.
+3. Tell the user the URL of each PR, which ones need their review, which PR is stacked on which, which PR closes each issue and so has to be merged last, which ones GitHub will merge by itself, that the watch then ends by returning to the default branch, pulling it, and deleting the merged local branches, and that the watch has started.
 
 ## All
 
