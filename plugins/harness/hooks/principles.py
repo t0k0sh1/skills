@@ -12,7 +12,9 @@ DEFAULT_INTRO = (
     "HARNESS PRINCIPLES (injected by the harness plugin). This project has not adopted "
     "its own, so these defaults decide how to work when a request leaves it open, in "
     "every task and without being asked for. The user's instructions and the project's "
-    "own rules win over them. When one changes a decision, name it."
+    "own rules win over them. An earlier one wins over a later one. One that is about "
+    "tests, PRs, or measurements does not apply where the project has none. When one "
+    "changes a decision, name it."
 )
 ADOPTED_NOTE = (
     "HARNESS PRINCIPLES (injected by the harness plugin). This project has adopted its "

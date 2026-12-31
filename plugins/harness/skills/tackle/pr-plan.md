@@ -2,7 +2,7 @@
 
 How a bug fix or a feature is divided into PRs, and who reviews each. When the project's own principles are in effect and One Change per PR is not among them, do not split: make the whole change one part, and still say who has to review it and why.
 
-Split by verifiable change, not by issue. Stack a PR on the PR it builds on; branch the rest from trunk. Order the changes so the sequence proves itself: the failing test before the fix, the removal before the reshape, the baseline before the treatment. Each change must pass its checks on its own.
+Split by verifiable change, not by issue. Stack a PR on the PR it builds on; branch the rest from trunk. Order the changes so the sequence proves itself: the removal before the reshape, the baseline before the treatment. Each change must pass its checks on its own, so a test that fails without the fix goes into the same PR as the fix, and its failing output from before the fix goes into the PR as evidence. The same fault found elsewhere goes into the same PR when the same check proves it; otherwise it gets its own PR or is reported. A gap that leaves the same symptom, or that this change makes worse, belongs in this PR; propose an issue for any other defect.
 
 Then split by who has to review, so that the user reads only what needs them. Size and programming language do not decide this.
 
