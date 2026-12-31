@@ -24,7 +24,7 @@ Playbooks live in `playbooks/` next to this file. Resolve that path from this fi
 
 ## Principles
 
-The principles in effect are the ones in the project's `.claude/rules/principles.md`, or the ones under **Default** in the catalog when the project has no such file. Once the playbook is chosen, read `../../hooks/catalog.md` (from this file's directory): for each principle in effect that has an entry there, the entry says how to carry it out. An entry that is not in effect does not apply. Where the project's wording differs from the catalog, the project's wins. The steps of a playbook hold whichever principles are in effect.
+The principles in effect are the ones in the project's `.claude/rules/principles.md`, or the ones under **Default** in the catalog when the project has no such file. Once the playbook is chosen, read `../../hooks/catalog.md` (from this file's directory): for each principle in effect that has an entry there, the entry says how to carry it out. An entry that is not in effect does not apply. Where the project's wording differs from the catalog, the project's wins. The steps of a playbook hold whichever principles of the catalog are in effect, but yield to a principle of the project's own.
 
 In the final report, name each principle that changed a decision and the specific choice it changed, with its ID when it has one. Leave out principles that changed nothing, and steps the playbook required anyway. When a decision had to go to the user, no principle covered it, and the same kind of decision will come up again, name it in one line as a candidate for `/harness:retro`.
 

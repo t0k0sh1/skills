@@ -12,19 +12,20 @@ DEFAULT_INTRO = (
     "HARNESS PRINCIPLES (injected by the harness plugin). This project has not adopted "
     "its own, so these defaults decide how to work when a request leaves it open, in "
     "every task and without being asked for. The user's instructions, the project's "
-    "own rules, and the steps of a skill that the user started win over them. An earlier "
-    "one wins over a later one. One that is about tests, PRs, or measurements does not "
-    "apply where the project has none and the task adds none. When one changes a decision, "
-    "name it."
+    "own rules, and the steps of a skill that the user asked for, by its command or in "
+    "words, and of the skills it runs, win over them. An earlier one wins over a later "
+    "one. One that is about tests, PRs, or measurements does not apply where the project "
+    "has none and the task adds none. When one changes a decision, name it."
 )
 ADOPTED_NOTE = (
     "HARNESS PRINCIPLES (injected by the harness plugin). This project has adopted its "
     "principles in {path}: read that file if it is not in your context. They decide how "
     "to work when a request leaves it open, in every task and without being asked for. "
     "Only the principles in it are in effect, and an earlier one wins over a later one. "
-    "The user's instructions win over them. The steps of a skill that the user started win "
-    "over the entries taken from the harness catalog, but not over the project's own. When "
-    "one changes a decision, cite its ID, or its name when it has none."
+    "The user's instructions win over them. The steps of a skill that the user asked for, "
+    "by its command or in words, and of the skills it runs, win over the entries taken "
+    "from the harness catalog, but not over the project's own. When one changes a "
+    "decision, cite its ID, or its name when it has none."
 )
 
 

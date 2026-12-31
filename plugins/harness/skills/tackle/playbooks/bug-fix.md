@@ -16,8 +16,8 @@ The report must contain: what was broken, the root cause with its evidence, the 
 A mitigation stops the harm without a confirmed cause. It is not a fix.
 
 1. Propose it: what it changes, what it hides or leaves open, and the hypotheses that the evidence leaves. Wait for the answer.
-2. After a yes, plan the PR and its reviewer as in step 3, make the change, and show by a run that the harm stops. Add a test for the new behavior as in step 6.
+2. After a yes, plan the PR and its reviewer as in step 3, make the change, and show by a run that the harm stops. When no run can show it, because the bug never fires, show what the change does on a constructed input, and report that its effect on the harm is unconfirmed. Add a test for the new behavior as in step 6.
 3. After a no, change nothing.
-4. After either answer, go on with step 2 of the playbook for the cause if the bug can be reproduced. Otherwise report and stop.
+4. After either answer, go on with step 2 of the playbook for the cause if the bug can be reproduced, on code without the mitigation, such as a worktree of the commit before it. The report then covers both, and says whether the fix makes the mitigation unnecessary. Otherwise report and stop.
 
-The report of a mitigation must contain: that it is one and not a fix, the change, the output that shows the harm stopping, what about the cause is unconfirmed, the signal that would show the cause next time, the PR plan, and the cleanup command. After a no, it contains what is known, what is unconfirmed, and that signal.
+The report of a mitigation must contain: that it is one and not a fix, the change, the output of that run, what about the cause is unconfirmed, the signal that would show the cause next time, the PR plan, and the cleanup command. After a no, it contains what is known, what is unconfirmed, and that signal.

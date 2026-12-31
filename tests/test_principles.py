@@ -43,9 +43,11 @@ class PrinciplesTest(unittest.TestCase):
         self.assertEqual(places, sorted(places))
 
     def test_puts_the_steps_of_a_skill_above_the_catalog_but_not_the_projects_own(self):
-        self.assertIn("the steps of a skill that the user started win", run(self.project))
+        self.assertIn("and of the skills it runs, win over them", run(self.project))
         adopt(self.project, "- **P1 Safety over speed:** keep it safe.\n")
-        self.assertIn("but not over the project's own", run(self.project))
+        out = run(self.project)
+        self.assertIn("and of the skills it runs, win over the entries taken", out)
+        self.assertIn("but not over the project's own", out)
 
     def test_leaves_optional_principles_out_of_the_defaults(self):
         self.assertNotIn("Experience First", run(self.project))
