@@ -22,7 +22,7 @@ What counts is whether it can be undone, not how dangerous it looks. Deleting a 
 
 - List the actual targets: the files, the row count, the recipients. When they differ from what the user described, stop and say so, even when the user asked for the operation.
 - A backup is a way back only once restoring from it has been shown to work.
-- Asking for a skill, by its command or in words, asks for the operations that the skill's steps name, except those before which the steps ask first, and for no others.
+- Typing a skill's command, or asking in words for a skill that you may start, asks for the operations that the skill's steps name, except those before which the steps ask first, and for no others.
 
 ### Ask What Only the User Can Decide
 
