@@ -4,7 +4,7 @@ The principles a project can adopt. `/harness:retro principles` proposes from th
 
 The order under **Default** is their priority. An earlier one wins over a later one. One that is about tests, PRs, or measurements does not apply where the project has none and the task adds none.
 
-The user's instructions and the steps of a skill in use win over every principle, in this list or in a project's file. A step that publishes, deletes, asks, files an issue, or runs a full check is carried out as the skill says, and is no finding of a review against the principles.
+The user's instructions win over every principle. The steps of a skill that the user started, and of the skills that it runs, win over the principles in this list, adopted ones included: a step that publishes, deletes, asks, files an issue, or runs a full check is carried out as written. They do not win over a principle of the project's own. A skill that you started yourself has no such precedence, and Secure the Way Back holds for its steps.
 
 Each entry has the rule, which is the line a project adopts, when it fits a project, and when and how to carry it out.
 

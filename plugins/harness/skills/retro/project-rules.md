@@ -49,7 +49,7 @@ Leaving a principle out does not reverse it. `/harness:refactor` removes comment
 
 ## Order of the adopted entries
 
-Order is priority, by whatever path an entry gets into the file. Among the adopted entries, those under **Default** keep the catalog's order. Place an optional one before the first default that it should win over in this project, such as Redesign From First Principles before Smallest Change where the design may still change, and say in the proposal what it wins over; without such a default, it goes last. In an existing file, keep the present order and insert new entries into it. Propose another order only as a change of its own, with a decision that the present one gets wrong.
+Order is priority, by whatever path an entry gets into the file. In a new file, the entries under **Default** keep the catalog's order. Place an optional one before the first default that it should win over in this project, such as Redesign From First Principles before Smallest Change where the design may still change, and say in the proposal what it wins over; without such a default, it goes last. In an existing file, leave the present entries in their order, and place each new one directly before the first present entry that comes after it in the catalog, or last when there is none. Propose another order only as a change of its own, with a decision that the present one gets wrong.
 
 ## principles
 
