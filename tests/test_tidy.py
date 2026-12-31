@@ -391,8 +391,15 @@ class TidyTest(unittest.TestCase):
         self.commit(self.work, "fix")
         self.git(self.work, "push", "--quiet", "origin", "babysit/1:main")
         self.git(self.work, "switch", "--quiet", "main")
-        self.tidy("--after-merge", "1")
+        result = self.tidy("--after-merge", "1")
+        self.assert_kept(result, "babysit/1", "local", "a babysit watch may still use it")
         self.assertIn("babysit/1", self.branches(self.work))
+
+    def test_after_merge_deletes_a_merged_branch_named_like_a_watch_branch(self):
+        self.push_branch("babysit/tidy")
+        self.merge("babysit/tidy", "squash")
+        self.tidy("--after-merge", "1")
+        self.assert_branches(local=[], remote=["babysit/tidy"])
 
     def test_keeps_a_branch_that_moved_while_it_was_judged(self):
         self.push_branch("done")

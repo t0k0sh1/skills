@@ -37,6 +37,7 @@ LONG_LIVED_RE = re.compile(
 )
 OWN_WORK_RE = re.compile(r"(commit|cherry-pick|revert|am)\b")
 SCP_URL_RE = re.compile(r"^(?:[^@/]+@)?([^:/]+):(?!//)(.+)$")
+WATCH_BRANCH_RE = re.compile(r"babysit/\d+")
 JOBS = 8
 
 
@@ -487,20 +488,17 @@ def tidy(github, default, local_only, after_merge, result):
         )
         on_remote = {row["branch"] for row in result["kept"]}
 
-    locals_ = {
-        name: tip
-        for name, tip in heads("refs/heads/").items()
-        if name != default and not (after_merge and name.startswith("babysit/"))
-    }
+    locals_ = {name: tip for name, tip in heads("refs/heads/").items() if name != default}
+
+    def judge(name, tip):
+        if after_merge and WATCH_BRANCH_RE.fullmatch(name):
+            return False, "a babysit watch may still use it", None
+        return judge_local(github, name, tip, main_oid, remotes, protected, name in on_remote)
+
     delete_local(
         split(
             "local",
-            judge_all(
-                lambda name, tip: judge_local(
-                    github, name, tip, main_oid, remotes, protected, name in on_remote
-                ),
-                locals_,
-            ),
+            judge_all(judge, locals_),
             result,
         ),
         result,
