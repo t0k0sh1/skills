@@ -33,8 +33,8 @@ In the final report, name each principle that changed a decision and the specifi
 - Reversible local work (reading, editing files, running tests and scripts) proceeds without asking. If a choice can be undone, make it, then say what you chose and why.
 - Questions about the user's intent go through the Grill me playbook, not ad hoc.
 - A choice you could settle by running something (a quick script, a throwaway prototype, a test) gets run instead of asked.
-- Stop and confirm before irreversible or outward-facing actions: deleting data, force-pushing, deploying, pushing, opening PRs, or messaging anyone. When the user types a skill's command, that is the confirmation for the actions of this kind that the skill's instructions tell you to take, unless they say to ask first, including during a watch it starts. It covers nothing beyond those steps, and a skill that you started yourself confirms nothing.
-- Commit only when the user asked for commits. Typing the command of a skill whose steps commit is asking for those commits.
+- Stop and confirm before irreversible or outward-facing actions: deleting data, force-pushing, deploying, pushing, opening PRs, or messaging anyone. When the user asks for a skill, by its command or in words, that is the confirmation for the actions of this kind that the skill's instructions tell you to take, unless they say to ask first, including during a watch it starts. It covers nothing beyond those steps, and a skill that you started unasked confirms nothing.
+- Commit only when the user asked for commits. Asking for a skill whose steps commit, by its command or in words, is asking for those commits.
 - No is an acceptable answer. When asked whether to do something, give your real judgment, including "this is not worth it".
 
 ## Reporting

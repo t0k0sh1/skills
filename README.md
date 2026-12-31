@@ -17,7 +17,7 @@ The project files are optional. Once `principles.md` exists, only the principles
 
 `/harness:retro principles` picks from the catalog and asks about the project's own trade-offs, `/harness:retro goals` sets up the goals, and `/harness:retro` changes both later from corrections and from defects that got past review. It writes only what you approve. The files hold rules without rationale, and `docs/` stays for people. When they are committed, they apply to everyone who uses Claude Code in that repository.
 
-The steps of a playbook, such as reproducing a bug before fixing it, are part of `tackle` and hold whatever a project adopts from the catalog. The steps of any command yield only to your instructions and to the principles that a project wrote for itself.
+The steps of a playbook, such as reproducing a bug before fixing it, are part of `tackle` and hold whatever a project adopts from the catalog. The steps of any command yield to your instructions, to the repository's own rules, and to the principles that a project wrote for itself.
 
 ## Commands
 
