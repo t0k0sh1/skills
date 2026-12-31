@@ -10,14 +10,14 @@ Ordinary requests follow these without a command:
 | --- | --- | --- |
 | `.claude/rules/principles.md` of a project | The principles the project has adopted, and its own trade-offs | that project |
 | `.claude/rules/goals.md` of a project | How the project's success is measured, with guardrails | that project |
-| `plugins/harness/hooks/catalog.md` | The principles a project can choose from; those under **Default** apply where nothing was adopted | projects without a `principles.md` |
+| `plugins/harness/hooks/catalog.md` | The principles a project can choose from; those under **Default** apply where nothing was adopted, an earlier one before a later one | projects without a `principles.md` |
 | `plugins/harness/hooks/output.md` | How results, problems, and next steps are reported | every session |
 
 The project files are optional. Once `principles.md` exists, only the principles in it are in effect. A change to the catalog reaches such a project only when you run `/harness:retro principles` there again.
 
 `/harness:retro principles` picks from the catalog and asks about the project's own trade-offs, `/harness:retro goals` sets up the goals, and `/harness:retro` changes both later from corrections and from defects that got past review. It writes only what you approve. The files hold rules without rationale, and `docs/` stays for people. When they are committed, they apply to everyone who uses Claude Code in that repository.
 
-The steps of a playbook, such as reproducing a bug before fixing it, are part of `tackle` and hold whatever a project adopts.
+The steps of a playbook, such as reproducing a bug before fixing it, are part of `tackle` and hold whatever a project adopts from the catalog. The steps of any command yield to your instructions, to the repository's own rules, and to the principles that a project wrote for itself.
 
 ## Commands
 

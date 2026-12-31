@@ -32,8 +32,22 @@ class PrinciplesTest(unittest.TestCase):
 
     def test_injects_the_defaults_without_a_project_file(self):
         out = run(self.project)
-        self.assertEqual(out.count("\n- **"), 11)
+        self.assertEqual(out.count("\n- **"), 18)
         self.assertIn("- **Prove It Works:** Before calling", out)
+
+    def test_says_that_an_earlier_default_wins(self):
+        out = run(self.project)
+        self.assertIn("An earlier one wins over a later one.", out)
+        names = ("Secure the Way Back", "Fix Root Causes", "Smallest Change", "Follow the Codebase")
+        places = [out.index(f"- **{name}:**") for name in names]
+        self.assertEqual(places, sorted(places))
+
+    def test_puts_the_steps_of_a_skill_above_the_catalog_but_not_the_projects_own(self):
+        self.assertIn("and of the skills it runs, win over them", run(self.project))
+        adopt(self.project, "- **P1 Safety over speed:** keep it safe.\n")
+        out = run(self.project)
+        self.assertIn("and of the skills it runs, win over the entries taken", out)
+        self.assertIn("but not over the project's own", out)
 
     def test_leaves_optional_principles_out_of_the_defaults(self):
         self.assertNotIn("Experience First", run(self.project))
@@ -75,7 +89,7 @@ class PrinciplesTest(unittest.TestCase):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         entries = module.CATALOG.read_text().split("\n### ")[1:]
-        self.assertEqual(len(entries), 19)
+        self.assertEqual(len(entries), 27)
         for entry in entries:
             for field in ("\nRule: ", "\nAdopt when: ", "\nTrigger: "):
                 self.assertIn(field, entry)

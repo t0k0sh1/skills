@@ -82,7 +82,7 @@ When the scope is more than about 20 files, split it into at most 6 parts and gi
 
 1. At `light`, name the simpler or cheaper form of each candidate. At `deep`, for each group of related candidates, say what the code would look like if it were written today: the modules, the types, and who calls whom. If a function boundary moves, write the new signature and one call to it.
 2. Keep a group only if you can name what disappears: a branch, a layer, a copy, a piece of state, an invalid state, or waste. Waste counts only when it is I/O, grows with the input, holds memory that matters, or sits on a startup or hot path; otherwise the plainer code wins. Drop the rest. Plain code that is clear and local stays as it is.
-3. Drop a candidate that would change observable behavior, or an interface that users outside the repository depend on, and list it in the report.
+3. Drop a candidate that would change observable behavior, or an interface or format that users outside the repository, stored data, or a separately deployed part depend on, and list it in the report.
 4. Order what remains: removals first, then reshapes, each as a unit that can be checked on its own.
 
 If nothing remains, say that no unit is worth doing. The comment pass still runs: at `deep` in existing-code mode ask for its approval as below, take the baseline as in step 4, then go to step 6.
