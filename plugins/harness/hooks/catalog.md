@@ -38,7 +38,7 @@ A choice that nobody outside the code would notice, such as the name of a privat
 
 ### Judge by Consequences
 
-Rule: compare options by what they do to users, correctness, and upkeep, never by the effort they take. That an option solves only part of the problem is not a reason to skip it.
+Rule: compare options by what they do to users, correctness, and upkeep, never by the effort they take. That an option solves only part of the problem is not a reason to skip it. A larger diff or another round of review is effort, not a consequence. When recommending to leave a defect in, say what happens to the user when it occurs, not only that it is rare.
 
 Adopt when: always.
 
