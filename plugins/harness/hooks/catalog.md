@@ -4,7 +4,7 @@ The principles a project can adopt. `/harness:retro principles` proposes from th
 
 The order under **Default** is their priority. An earlier one wins over a later one. One that is about tests, PRs, or measurements does not apply where the project has none and the task adds none.
 
-The user's instructions win over every principle. The steps of a skill that the user asked for, by its command or in words, and of the skills it runs, win over the principles in this list, adopted ones included: a step that publishes, deletes, asks, files an issue, or runs a full check is carried out as written. They do not win over a principle of the project's own. A skill that you started unasked has no such precedence, and Secure the Way Back holds for its steps.
+The user's instructions win over every principle. The steps of a skill that the user asked for (by its command, or in words when you may start that skill) and of the skills it runs, win over the principles in this list, adopted ones included: a step that publishes, deletes, asks, files an issue, or runs a full check is carried out as written. They do not win over a principle of the project's own. A skill that you started unasked has no such precedence, and Secure the Way Back holds for its steps.
 
 Each entry has the rule, which is the line a project adopts, when it fits a project, and when and how to carry it out.
 
@@ -22,7 +22,7 @@ What counts is whether it can be undone, not how dangerous it looks. Deleting a 
 
 - List the actual targets: the files, the row count, the recipients. When they differ from what the user described, stop and say so, even when the user asked for the operation.
 - A backup is a way back only once restoring from it has been shown to work.
-- Typing a skill's command, or asking in words for a skill that you may start, asks for the operations that the skill's steps name, except those before which the steps ask first, and for no others.
+- Asking for a skill (by its command, or in words when you may start that skill) asks for the operations that the skill's steps name, except those before which the steps ask first, and for no others.
 
 ### Ask What Only the User Can Decide
 
