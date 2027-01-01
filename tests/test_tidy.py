@@ -356,7 +356,34 @@ class TidyTest(unittest.TestCase):
         result = self.tidy("--after-merge", "2", "3")
         self.assertEqual((result["problems"], result["left_on_origin"]), ([], []))
         self.assertEqual(result["now_on"], "main")
+        self.assert_kept(result, "theirs", "remote", "someone else's merged PR")
         self.assert_branches(local=[], remote=["earlier", "theirs"])
+
+    def test_after_merge_reports_commits_pushed_to_origin_after_the_merge(self):
+        self.push_branch("done")
+        self.merge("done", "squash")
+        self.git(self.server, "switch", "--quiet", "-C", "late", "origin/done")
+        self.commit(self.server, "late")
+        self.git(self.server, "push", "--quiet", "origin", "late:done")
+        result = self.tidy("--after-merge", "1")
+        self.assertEqual(result["left_on_origin"], [])
+        self.assert_kept(result, "done", "remote", "commits that are not in its merged PR")
+        self.assert_branches(local=[], remote=["done"])
+
+    def test_after_merge_does_not_name_a_branch_that_github_deletes_meanwhile(self):
+        self.push_branch("done")
+        self.merge("done", "squash")
+        delete = (
+            "import subprocess\n"
+            f"subprocess.run(['git', '-C', {str(self.origin)!r}, 'update-ref', '-d',"
+            " 'refs/heads/done'], capture_output=True)\n"
+        )
+        (self.tmp / "bin/gh").write_text(
+            FAKE_GH.replace("if args[:2] ==", f"exec({delete!r})\nif args[:2] ==", 1)
+        )
+        result = self.tidy("--after-merge", "1")
+        self.assertEqual((result["problems"], result["left_on_origin"]), ([], []))
+        self.assert_branches(local=[], remote=[])
 
     def test_after_merge_does_not_call_origin_clean_when_github_cannot_be_read(self):
         self.push_branch("done")

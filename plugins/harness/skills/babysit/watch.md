@@ -72,12 +72,14 @@ Only when the watch of listed PRs ends in step 2, and at least one of them is me
 1. Run `python3 <dir of this file>/../merged/scripts/tidy.py --after-merge <number>...` with the merged PRs of this watch. From the branch of one of them it returns to the default branch and fast-forwards it. On any other branch, or when that branch has new commits or uncommitted changes, it stays and pulls nothing. Either way it deletes every other local branch whose work is known to be merged, also of PRs outside this watch. It changes nothing on origin. Never do by hand what it left undone.
 2. If it exits because this is a linked worktree, nothing was changed: tell the user to leave and remove the worktree and then run `/harness:merged` in the main checkout, which also deletes the merged branches on origin. On any other error, report it.
 3. Add to the report: the branch now checked out (`now_on`) with its head; the reason in `stayed`, when there is one; each deleted branch with its short SHA, so that `git branch <name> <sha>` restores it; every entry in `problems`; and each branch of a merged PR of this watch that is among `kept`, with its reason. Leave out the other `kept` branches.
-4. Say whether `/harness:merged` is still needed, from the JSON and never from a guess. Name it only for what is left for it to do:
+4. Say whether `/harness:merged` is still needed for the PRs of this watch, from the JSON and never from a guess. Name it only for what is left for it to do:
    - `left_on_origin` lists branches: it deletes them on origin.
-   - `stayed` says that the branch has new commits or uncommitted changes: once the user has settled those, it returns to the default branch. When `stayed` gives another reason, the user works on something else: do not suggest it.
-   - `left_on_origin` is `null`, or `problems` has an entry about a branch or about switching: say what could not be checked or done, and that it can be run once the cause is gone.
+   - `stayed` says that the branch has new commits or uncommitted changes: once the user has settled those, it returns to the default branch.
+   - A branch of this watch is among `kept` because it could not be checked or deleted, or because GitHub still called its PR open; `left_on_origin` is `null`; or `problems` says that switching or updating failed: say what was not done, and that it can be run once the cause is gone.
 
-   In every other case, say that the cleanup is complete and that `/harness:merged` is not needed.
+   It switches to the default branch. When the user is on a branch of other work, which `stayed` says too, add that it is to be run after that work.
+
+   When none of these holds, say that the cleanup of these PRs is complete and that `/harness:merged` is not needed. A branch that is kept for another reason, such as commits made after the merge, is one that it keeps too: name it, and do not call the cleanup complete.
 
 ## Judge
 

@@ -11,7 +11,7 @@ of one of these merged pull requests, and stays, without a pull, on a branch tha
 somebody still works on; it deletes local branches only, except the
 `babysit/<number>` ones of a watch in another worktree, and refuses to run in a
 linked worktree. It lists under `left_on_origin` the branches of these pull requests
-that --everywhere would still delete, or null when GitHub could not be read.
+that --everywhere would still delete, or null when that could not be found out.
 Without a mode, it exits with an error and changes nothing.
 
 Acts on the repository of the current directory and its `origin` remote without
@@ -40,7 +40,6 @@ LONG_LIVED_RE = re.compile(
 OWN_WORK_RE = re.compile(r"(commit|cherry-pick|revert|am)\b")
 SCP_URL_RE = re.compile(r"^(?:[^@/]+@)?([^:/]+):(?!//)(.+)$")
 WATCH_BRANCH_RE = re.compile(r"babysit/\d+")
-UNCHECKED = "could not be checked"
 JOBS = 8
 
 
@@ -305,7 +304,7 @@ def judge_all(judge, branches):
         try:
             return judge(*item)
         except CommandError as error:
-            return False, f"{UNCHECKED}: {error}", None
+            return False, f"could not be checked: {error}", None
 
     with ThreadPoolExecutor(JOBS) as pool:
         return list(zip(branches.items(), pool.map(one, branches.items())))
@@ -446,14 +445,29 @@ def split(where, verdicts, result):
     return doomed
 
 
-def left_on_origin(verdicts, numbers, result):
-    """Return the branches of these merged PRs that --everywhere would delete."""
+def left_on_origin(github, numbers, judge, others, result):
+    """Return the branches of these PRs that --everywhere would delete, and record the rest."""
+
+    def judge_watched(name, tip):
+        watched = any(
+            pr["number"] in numbers and github.from_origin(pr) for pr in github.prs_from(name)
+        )
+        return judge(name, tip) if watched else (False, None, None)
+
+    verdicts = [row for row in judge_all(judge_watched, others) if row[1][1]]
+    if not verdicts:
+        return []
+    refs = [f"refs/heads/{name}" for (name, _), _ in verdicts]
+    lines = run("git", "ls-remote", "origin", *refs).splitlines()
+    now = {
+        ref.removeprefix("refs/heads/"): tip for tip, ref in (line.split("\t") for line in lines)
+    }
     left = []
-    for (name, _), (delete, reason, pr) in verdicts:
-        if delete and int(pr.rsplit("/", 1)[1]) in numbers:
-            left.append(name)
-        elif reason.startswith(UNCHECKED):
-            result["problems"].append(f"origin/{name} {reason}")
+    for row in split("remote", [row for row in verdicts if row[0][0] in now], result):
+        if now[row["branch"]] == row["sha"]:
+            left.append(row["branch"])
+        else:
+            result["kept"].append({**row, "reason": "it changed while it was being checked"})
     return left
 
 
@@ -490,15 +504,13 @@ def tidy(github, default, local_only, after_merge, result):
                 "work until the fork is synced"
             )
         protected = github.protected_branches()
-    if github and (after_merge or not local_only):
-        verdicts = judge_all(
-            lambda name, tip: judge_remote(github, name, tip, remotes, protected), others
-        )
-        if after_merge:
-            result["left_on_origin"] = left_on_origin(verdicts, after_merge, result)
-        else:
-            delete_remote(split("remote", verdicts, result), result)
-            on_remote = {row["branch"] for row in result["kept"]}
+
+    def judge_on_origin(name, tip):
+        return judge_remote(github, name, tip, remotes, protected)
+
+    if github and not local_only:
+        delete_remote(split("remote", judge_all(judge_on_origin, others), result), result)
+        on_remote = {row["branch"] for row in result["kept"]}
 
     locals_ = {name: tip for name, tip in heads("refs/heads/").items() if name != default}
 
@@ -515,6 +527,10 @@ def tidy(github, default, local_only, after_merge, result):
         ),
         result,
     )
+    if github and after_merge:
+        result["left_on_origin"] = left_on_origin(
+            github, after_merge, judge_on_origin, others, result
+        )
 
 
 def main():
