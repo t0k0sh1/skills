@@ -77,9 +77,9 @@ Only when the watch of listed PRs ends in step 2, and at least one of them is me
    - `stayed` says that the branch has new commits or uncommitted changes: once the user has settled those, it returns to the default branch.
    - Such a branch is among `kept` because it could not be checked or deleted, changed meanwhile, or still had an open PR for GitHub; `left_on_origin` is `null`; or `problems` says that switching or updating failed: say what was not done, and that it can be run once the cause is gone.
 
-   It switches to the default branch. When `now_on` is neither that nor one of these branches, the user is on other work: add that it is to be run after that.
+   It switches to the default branch. When you name it, and `now_on` is neither that branch nor one of these, the user is on other work: add that it is to be run after that.
 
-   When none of these holds, say that the cleanup of these PRs is complete and that `/harness:merged` is not needed. If such a branch is among `kept` for any other reason, such as commits made after the merge, name it with the reason instead of calling the cleanup complete.
+   When none of these holds, say that the cleanup of these PRs is complete and that `/harness:merged` is not needed. If such a branch is among `kept` for any other reason, such as commits made after the merge, name the branch with the reason instead of calling the cleanup complete, and say that `/harness:merged` does not delete it either.
 
 ## Judge
 
