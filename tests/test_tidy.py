@@ -101,7 +101,7 @@ class TidyTest(unittest.TestCase):
         self.prs.append(
             {
                 "number": len(self.prs) + 1,
-                "url": f"https://github.com/me/repo/pull/{branch}",
+                "url": f"https://github.com/me/repo/pull/{len(self.prs) + 1}",
                 "state": state,
                 "headRefName": branch,
                 "baseRefName": base,
@@ -339,10 +339,32 @@ class TidyTest(unittest.TestCase):
         result = self.tidy("--after-merge", "1")
         self.assertEqual((result["problems"], result["stayed"]), ([], None))
         self.assertEqual(result["now_on"], "main")
+        self.assertEqual(result["left_on_origin"], ["done"])
         self.assert_branches(local=[], remote=["done"])
         self.assertEqual(
             self.git(self.work, "rev-parse", "main"), self.git(self.origin, "rev-parse", "main")
         )
+
+    def test_after_merge_names_only_branches_on_origin_that_are_left_to_delete(self):
+        self.push_branch("earlier")
+        self.merge("earlier", "squash")
+        self.push_branch("theirs")
+        self.merge("theirs", "squash", by="someone")
+        self.push_branch("done")
+        self.merge("done", "squash")
+        self.git(self.server, "push", "--quiet", "origin", ":done")
+        result = self.tidy("--after-merge", "2", "3")
+        self.assertEqual((result["problems"], result["left_on_origin"]), ([], []))
+        self.assertEqual(result["now_on"], "main")
+        self.assert_branches(local=[], remote=["earlier", "theirs"])
+
+    def test_after_merge_does_not_call_origin_clean_when_github_cannot_be_read(self):
+        self.push_branch("done")
+        self.merge("done", "squash")
+        self.gh_down = True
+        result = self.tidy("--after-merge", "1")
+        self.assertIsNone(result["left_on_origin"])
+        self.assertIn("GitHub could not be read", result["problems"][0])
 
     def assert_stays(self, branch, reason):
         head = self.git(self.work, "rev-parse", "HEAD")

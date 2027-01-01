@@ -10,7 +10,9 @@ worktree. With --after-merge it returns to the default branch only from the bran
 of one of these merged pull requests, and stays, without a pull, on a branch that
 somebody still works on; it deletes local branches only, except the
 `babysit/<number>` ones of a watch in another worktree, and refuses to run in a
-linked worktree. Without a mode, it exits with an error and changes nothing.
+linked worktree. It lists under `left_on_origin` the branches of these pull requests
+that --everywhere would still delete, or null when GitHub could not be read.
+Without a mode, it exits with an error and changes nothing.
 
 Acts on the repository of the current directory and its `origin` remote without
 asking, and prints what it did as JSON. A branch is deleted only when its work
@@ -38,6 +40,7 @@ LONG_LIVED_RE = re.compile(
 OWN_WORK_RE = re.compile(r"(commit|cherry-pick|revert|am)\b")
 SCP_URL_RE = re.compile(r"^(?:[^@/]+@)?([^:/]+):(?!//)(.+)$")
 WATCH_BRANCH_RE = re.compile(r"babysit/\d+")
+UNCHECKED = "could not be checked"
 JOBS = 8
 
 
@@ -302,7 +305,7 @@ def judge_all(judge, branches):
         try:
             return judge(*item)
         except CommandError as error:
-            return False, f"could not be checked: {error}", None
+            return False, f"{UNCHECKED}: {error}", None
 
     with ThreadPoolExecutor(JOBS) as pool:
         return list(zip(branches.items(), pool.map(one, branches.items())))
@@ -443,10 +446,22 @@ def split(where, verdicts, result):
     return doomed
 
 
+def left_on_origin(verdicts, numbers, result):
+    """Return the branches of these merged PRs that --everywhere would delete."""
+    left = []
+    for (name, _), (delete, reason, pr) in verdicts:
+        if delete and int(pr.rsplit("/", 1)[1]) in numbers:
+            left.append(name)
+        elif reason.startswith(UNCHECKED):
+            result["problems"].append(f"origin/{name} {reason}")
+    return left
+
+
 def tidy(github, default, local_only, after_merge, result):
     main_ref = f"refs/remotes/origin/{default}"
     main_oid = run("git", "rev-parse", main_ref)
     if after_merge:
+        result["left_on_origin"] = None
         try:
             result["stayed"] = reason_to_stay(github, default, after_merge)
             if not result["stayed"]:
@@ -475,18 +490,15 @@ def tidy(github, default, local_only, after_merge, result):
                 "work until the fork is synced"
             )
         protected = github.protected_branches()
-    if github and not local_only:
-        delete_remote(
-            split(
-                "remote",
-                judge_all(
-                    lambda name, tip: judge_remote(github, name, tip, remotes, protected), others
-                ),
-                result,
-            ),
-            result,
+    if github and (after_merge or not local_only):
+        verdicts = judge_all(
+            lambda name, tip: judge_remote(github, name, tip, remotes, protected), others
         )
-        on_remote = {row["branch"] for row in result["kept"]}
+        if after_merge:
+            result["left_on_origin"] = left_on_origin(verdicts, after_merge, result)
+        else:
+            delete_remote(split("remote", verdicts, result), result)
+            on_remote = {row["branch"] for row in result["kept"]}
 
     locals_ = {name: tip for name, tip in heads("refs/heads/").items() if name != default}
 
