@@ -11,7 +11,8 @@ of one of these merged pull requests, and stays, without a pull, on a branch tha
 somebody still works on; it deletes local branches only, except the
 `babysit/<number>` ones of a watch in another worktree, and refuses to run in a
 linked worktree. It lists under `left_on_origin` the branches of these pull requests
-that --everywhere would still delete, or null when that could not be found out.
+that --everywhere would still delete, or null when GitHub or origin could not be read;
+one that could not be checked is under `kept`.
 Without a mode, it exits with an error and changes nothing.
 
 Acts on the repository of the current directory and its `origin` remote without
