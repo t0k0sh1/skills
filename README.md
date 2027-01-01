@@ -81,7 +81,7 @@ Without this setup, you merge. With it, GitHub merges a PR once its own rules ar
 
 `pr` and `babysit` set `reviewed` on a commit only after a review saw its code, so every push takes it away. A question to you is an unresolved thread on the PR. After a merge, `babysit` takes the default branch into the next PR only; without a `babysit` or `fix-issues` session, a PR that fell behind waits.
 
-When `/harness:babysit` ends after such a merge, it switches from the merged branch to the default branch, pulls, and deletes merged local branches. It leaves origin alone: select **Automatically delete head branches** under **General**, or run `/harness:merged` when the report names a branch that is left there. It stays on a branch that has new commits or uncommitted changes, or that belongs to other work, and does nothing in a linked worktree. `/harness:babysit all` and `off` never tidy up: run `/harness:merged` in the main checkout.
+When `/harness:babysit` ends after such a merge, it switches from the merged branch to the default branch, pulls, and deletes merged local branches. It leaves origin alone: select **Automatically delete head branches** under **General**, or run `/harness:merged` when the report says that it is needed. It stays on a branch that has new commits or uncommitted changes, or that belongs to other work, and does nothing in a linked worktree. `/harness:babysit all` and `off` never tidy up: run `/harness:merged` in the main checkout.
 
 With the ruleset, nobody pushes to the default branch directly, and a PR opened without `pr` needs `/harness:pr` on its branch, or the `reviewed` status set by hand.
 

@@ -27,15 +27,22 @@ def option(name):
     return args[args.index(name) + 1] if name in args else None
 
 
-if args[:2] == ["repo", "view"]:
-    print(json.dumps({{"nameWithOwner": "me/repo", "owner": {{"login": "me"}}, "parent": None,
+if args[:2] == ["repo", "view"] and "--jq" in args:
+    print("main")
+elif args[:2] == ["repo", "view"]:
+    print(json.dumps({{"nameWithOwner": "me/repo", "owner": {{"login": "me"}},
+                      "parent": {{"name": "repo", "owner": {{"login": "up"}}}}
+                      if state["parent_head"] else None,
                       "defaultBranchRef": {{"name": "main"}}}}))
 elif args[:2] == ["pr", "list"]:
     head, base = option("--head"), option("--base")
-    print(json.dumps([pr for pr in state["prs"]
+    print(json.dumps([pr for pr in state["prs"] if option("-R").endswith(pr["repo"])
                       if head in (None, pr["headRefName"]) and base in (None, pr["baseRefName"])]))
 elif args[:2] == ["pr", "view"]:
-    print(json.dumps(next(pr for pr in state["prs"] if pr["number"] == int(args[2]))))
+    print(json.dumps(next(pr for pr in state["prs"] if pr["number"] == int(args[2])
+                          and option("-R").endswith(pr["repo"]))))
+elif args[0] == "api" and any("/commits/" in arg for arg in args):
+    print(state["parent_head"])
 elif args[0] == "api" and "user" in args:
     print("me")
 elif args[0] == "api" and any("protected=true" in arg for arg in args):
@@ -50,7 +57,7 @@ class TidyTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name).resolve()
-        self.prs, self.protected, self.gh_down = [], [], False
+        self.prs, self.protected, self.gh_down, self.parent_head = [], [], False, None
 
         gh = self.tmp / "bin/gh"
         gh.parent.mkdir()
@@ -103,6 +110,7 @@ class TidyTest(unittest.TestCase):
         self.prs.append(
             {
                 "number": len(self.prs) + 1,
+                "repo": "me/repo",
                 "url": f"https://github.com/me/repo/pull/{len(self.prs) + 1}",
                 "state": state,
                 "headRefName": branch,
@@ -133,7 +141,14 @@ class TidyTest(unittest.TestCase):
 
     def tidy(self, *args, cwd=None):
         Path(self.env["FAKE_GH_STATE"]).write_text(
-            json.dumps({"prs": self.prs, "protected": self.protected, "down": self.gh_down})
+            json.dumps(
+                {
+                    "prs": self.prs,
+                    "protected": self.protected,
+                    "down": self.gh_down,
+                    "parent_head": self.parent_head,
+                }
+            )
         )
         done = subprocess.run(
             (sys.executable, str(TIDY), *(args or ("--everywhere",))),
@@ -439,7 +454,15 @@ class TidyTest(unittest.TestCase):
 
     def test_after_merge_reports_only_its_own_branch_that_could_not_be_checked(self):
         for number, work in (
-            ("1", [("judge done locally again", ["the error in `kept` is gone"])]),
+            (
+                "1",
+                [
+                    (
+                        "judge done locally again",
+                        ["this is solved: could not be checked: rate limit"],
+                    )
+                ],
+            ),
             ("2", []),
         ):
             with self.subTest(number):
@@ -457,6 +480,44 @@ class TidyTest(unittest.TestCase):
                         )
                     )
                 self.assert_work(self.tidy("--after-merge", number), work)
+
+    def test_after_merge_needs_everywhere_when_the_current_branch_cannot_be_checked(self):
+        self.merge_and_delete_on_origin("done")
+        seen = self.tmp / "seen"
+        (self.tmp / "bin/gh").write_text(
+            FAKE_GH.replace(
+                "if args[:2] ==",
+                f"if args[:2] == ['pr', 'list'] and not os.path.exists({str(seen)!r}):\n"
+                f"    open({str(seen)!r}, 'w').close()\n"
+                "    sys.exit('rate limit')\n"
+                "if args[:2] ==",
+                1,
+            )
+        )
+        result = self.tidy("--after-merge", "1")
+        self.assertIn("rate limit", result["problems"][0])
+        fixed = ["what `problems` says about it is fixed"]
+        self.assert_work(result, [("switch to main and update it", fixed)])
+
+    def test_after_merge_counts_the_local_branch_of_a_pr_from_another_fork(self):
+        self.merge_and_delete_on_origin("done")
+        self.prs[0]["headRepositoryOwner"] = {"login": "someone"}
+        (self.work / "initial").write_text("mine")
+        after = ["settled: tracked files have uncommitted changes"]
+        self.assert_work(self.tidy("--after-merge", "1"), [("switch to main and update it", after)])
+
+    def test_after_merge_takes_the_numbers_from_the_named_repository(self):
+        for name in ("mine", "theirs"):
+            self.push_branch(name)
+            self.merge(name, "squash")
+        self.prs[1] |= {"number": 1, "repo": "up/repo"}
+        self.parent_head = self.git(self.origin, "rev-parse", "main")
+        self.git(self.work, "switch", "--quiet", "main")
+        for repo, branch in (("me/repo", "mine"), ("up/repo", "theirs")):
+            with self.subTest(repo):
+                result = self.tidy("--after-merge", "1", "--repo", repo)
+                self.assertEqual(result["problems"], [])
+                self.assert_work(result, [(f"delete {branch} on origin", [])])
 
     def assert_work(self, result, work, keeps=()):
         found = [(item["does"], item["after"]) for item in result["for_everywhere"]]

@@ -69,13 +69,13 @@ A fix brings defects of its own, so each wave of fixes is reviewed before it is 
 
 Only when the watch of listed PRs ends in step 2, and at least one of them is merged and `gated` (`state` answers for a merged PR too). Invoking `babysit` approves this: do not ask.
 
-1. Run `python3 <dir of this file>/../merged/scripts/tidy.py --after-merge <number>...` with the merged PRs of this watch. From the branch of one of them it returns to the default branch and fast-forwards it. On any other branch, or when that branch has new commits or uncommitted changes, it stays and pulls nothing. Either way it deletes every other local branch whose work is known to be merged, also of PRs outside this watch. It changes nothing on origin. Never do by hand what it left undone.
+1. Run `python3 <dir of this file>/../merged/scripts/tidy.py --after-merge <number>... --repo <owner>/<repo>` with the merged PRs of this watch. From the branch of one of them it returns to the default branch and fast-forwards it. On any other branch, or when that branch has new commits or uncommitted changes, it stays and pulls nothing. Either way it deletes every other local branch whose work is known to be merged, also of PRs outside this watch. It changes nothing on origin. Never do by hand what it left undone.
 2. If it exits because this is a linked worktree, nothing was changed: tell the user to leave and remove the worktree and then run `/harness:merged` in the main checkout, which also deletes the merged branches on origin. On any other error, report it.
-3. Add to the report: the branch now checked out (`now_on`) with its head; the reason in `stayed`, when there is one; each deleted branch with its short SHA, so that `git branch <name> <sha>` restores it; and every entry in `problems`.
+3. Add to the report: the branch now checked out (`now_on`) with its head; the reason in `stayed`, when there is one, and that the default branch was not updated then; each deleted branch with its short SHA, so that `git branch <name> <sha>` restores it; and every entry in `problems`.
 4. Say whether `/harness:merged` is still needed. The script has decided that; do not judge it yourself:
    - **`for_everywhere` has entries:** it is needed. Say for each what it `does`, and everything in `after` that has to happen before the user runs it.
-   - **`for_everywhere` is `null`:** it could not be found out. Give the reason from `problems`, and say that it can be run once that is fixed.
-   - **`for_everywhere` is empty:** it is not needed. Say so, and, when `kept_by_everywhere` is empty too, that the cleanup is complete.
+   - **`for_everywhere` is `null`:** it could not be found out. Give the reason from `problems`, say that it can be run once that is fixed, and name each branch of these PRs that is among `kept`, with its `reason`.
+   - **`for_everywhere` is empty:** it is not needed. Say so, and, when `kept_by_everywhere` is empty too, that the cleanup of these PRs is complete.
 
    Name each branch in `kept_by_everywhere` with its `reason`, and say that `/harness:merged` keeps it too. Leave out the other `kept` branches.
 
