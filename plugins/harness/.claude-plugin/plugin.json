@@ -1,6 +1,6 @@
 {
   "name": "harness",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "One harness for engineering work. A session-start hook injects working principles and output rules, so ordinary requests follow them; a project adopts and adds its own in .claude/rules/principles.md and goals.md, which /harness:retro grows. Commands: tackle (investigate, experiment, fix, build), refactor, review-code, review-pr, pr (review and open a PR), babysit (take PRs to mergeable), merged (tidy up branches), find-bugs, fix-issues, retro.",
   "author": {
     "name": "t0k0sh1",
