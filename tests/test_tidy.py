@@ -36,11 +36,11 @@ elif args[:2] == ["repo", "view"]:
                       "defaultBranchRef": {{"name": "main"}}}}))
 elif args[:2] == ["pr", "list"]:
     head, base = option("--head"), option("--base")
-    print(json.dumps([pr for pr in state["prs"] if option("-R").endswith(pr["repo"])
+    print(json.dumps([pr for pr in state["prs"] if option("-R").lower().endswith(pr["repo"])
                       if head in (None, pr["headRefName"]) and base in (None, pr["baseRefName"])]))
 elif args[:2] == ["pr", "view"]:
     print(json.dumps(next(pr for pr in state["prs"] if pr["number"] == int(args[2])
-                          and option("-R").endswith(pr["repo"]))))
+                          and option("-R").lower().endswith(pr["repo"]))))
 elif args[0] == "api" and any("/commits/" in arg for arg in args):
     print(state["parent_head"])
 elif args[0] == "api" and "user" in args:
@@ -483,6 +483,13 @@ class TidyTest(unittest.TestCase):
 
     def test_after_merge_needs_everywhere_when_the_current_branch_cannot_be_checked(self):
         self.merge_and_delete_on_origin("done")
+        self.fail_first_pr_list()
+        result = self.tidy("--after-merge", "1")
+        self.assertIn("rate limit", result["problems"][0])
+        fixed = ["what `problems` says about it is fixed"]
+        self.assert_work(result, [("switch to main and update it", fixed)])
+
+    def fail_first_pr_list(self):
         seen = self.tmp / "seen"
         (self.tmp / "bin/gh").write_text(
             FAKE_GH.replace(
@@ -494,10 +501,24 @@ class TidyTest(unittest.TestCase):
                 1,
             )
         )
+
+    def test_after_merge_puts_what_is_left_after_work_that_could_not_be_checked(self):
+        self.push_branch("done")
+        self.merge("done", "squash")
+        self.push_branch("other")
+        self.fail_first_pr_list()
         result = self.tidy("--after-merge", "1")
-        self.assertIn("rate limit", result["problems"][0])
-        fixed = ["what `problems` says about it is fixed"]
-        self.assert_work(result, [("switch to main and update it", fixed)])
+        self.assertEqual(result["now_on"], "other")
+        self.assert_work(result, [("delete done on origin", ["the work on other is done"])])
+
+    def test_after_merge_ignores_an_unrelated_branch_named_like_a_contributors(self):
+        self.merge_and_delete_on_origin("patch")
+        self.prs[0]["headRepositoryOwner"] = {"login": "someone"}
+        self.git(self.work, "switch", "--quiet", "main")
+        self.git(self.work, "branch", "--quiet", "-D", "patch")
+        self.git(self.work, "switch", "--quiet", "-c", "patch")
+        self.commit(self.work, "unrelated")
+        self.assert_work(self.tidy("--after-merge", "1"), [])
 
     def test_after_merge_counts_the_local_branch_of_a_pr_from_another_fork(self):
         self.merge_and_delete_on_origin("done")
@@ -513,7 +534,7 @@ class TidyTest(unittest.TestCase):
         self.prs[1] |= {"number": 1, "repo": "up/repo"}
         self.parent_head = self.git(self.origin, "rev-parse", "main")
         self.git(self.work, "switch", "--quiet", "main")
-        for repo, branch in (("me/repo", "mine"), ("up/repo", "theirs")):
+        for repo, branch in (("Me/Repo", "mine"), ("up/repo", "theirs")):
             with self.subTest(repo):
                 result = self.tidy("--after-merge", "1", "--repo", repo)
                 self.assertEqual(result["problems"], [])

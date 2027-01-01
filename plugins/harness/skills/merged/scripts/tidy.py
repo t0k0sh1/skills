@@ -174,24 +174,21 @@ class GitHub:
         ]
 
     def heads_of(self, numbers, repo):
-        """Return the head branches of these PRs and whether each is on origin."""
-        prs = [
-            json.loads(
-                run(
-                    "gh",
-                    "pr",
-                    "view",
-                    str(number),
-                    "-R",
-                    repo,
-                    "--json",
-                    "headRefName,headRepositoryOwner",
-                )
-            )
-            for number in numbers
-        ]
-        on_origin = {pr["headRefName"] for pr in prs if self.from_origin(pr)}
-        return {pr["headRefName"]: pr["headRefName"] in on_origin for pr in prs}
+        """Return the head branches of these PRs and whether each is on origin.
+
+        A branch of another fork counts only when the local one of its name holds its work.
+        """
+        heads_ = {}
+        for number in numbers:
+            fields = "headRefName,headRefOid,headRepositoryOwner"
+            pr = json.loads(run("gh", "pr", "view", str(number), "-R", repo, "--json", fields))
+            name, head = pr["headRefName"], pr["headRefOid"]
+            tip = heads("refs/heads/").get(name)
+            if self.from_origin(pr):
+                heads_[name] = True
+            elif tip and (contains(head, tip) or contains(tip, head)):
+                heads_.setdefault(name, False)
+        return heads_
 
     def is_base(self, branch):
         return any(
@@ -381,7 +378,9 @@ def reason_to_stay(github, default, numbers, repo):
     merged = [
         pr
         for pr in (github.prs_from(branch) if github else [])
-        if pr["number"] in numbers and pr["repo"] == repo and pr["state"] == "MERGED"
+        if pr["number"] in numbers
+        and pr["repo"].lower() == repo.lower()
+        and pr["state"] == "MERGED"
     ]
     if not merged:
         return f"{branch} is not known to be the branch of a merged PR of this watch"
@@ -495,18 +494,15 @@ def judge_left_on_origin(names, judge, others, result):
 def work_for_everywhere(names, default, main_oid, deletable, result):
     """Return what --everywhere would still do for these branches, and what has to happen first."""
     branch = run("git", "branch", "--show-current")
+    other_work = branch != default and branch not in names
     work = []
-    if result["stayed"] is None:
-        if branch != default or not contains("HEAD", main_oid):
-            fixed = ["what `problems` says about it is fixed"]
-            work.append({"does": f"switch to {default} and update it", "after": fixed})
-    elif branch in names:
-        work.append(
-            {
-                "does": f"switch to {default} and update it",
-                "after": [f"settled: {result['stayed']}"],
-            }
-        )
+    first = None
+    if result["stayed"]:
+        first = f"settled: {result['stayed']}"
+    elif branch != default or not contains("HEAD", main_oid):
+        first = "what `problems` says about it is fixed"
+    if first and not other_work:
+        work.append({"does": f"switch to {default} and update it", "after": [first]})
     for row in deletable:
         work.append({"does": f"delete {row['branch']} on origin", "after": []})
     for row in result["kept"]:
@@ -519,7 +515,7 @@ def work_for_everywhere(names, default, main_oid, deletable, result):
         elif (row["where"], row["branch"]) != ("local", branch):
             after = [text.format(reason=row["reason"]) for text in first if text]
             work.append({"does": f"judge {row['branch']} {place} again", "after": after})
-    if result["stayed"] and branch not in names:
+    if other_work:
         for item in work:
             item["after"].append(f"the work on {branch or 'the detached HEAD'} is done")
     return work

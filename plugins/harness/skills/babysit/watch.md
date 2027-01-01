@@ -74,10 +74,10 @@ Only when the watch of listed PRs ends in step 2, and at least one of them is me
 3. Add to the report: the branch now checked out (`now_on`) with its head; the reason in `stayed`, when there is one, and that the default branch was not updated then; each deleted branch with its short SHA, so that `git branch <name> <sha>` restores it; and every entry in `problems`.
 4. Say whether `/harness:merged` is still needed. The script has decided that; do not judge it yourself:
    - **`for_everywhere` has entries:** it is needed. Say for each what it `does`, and everything in `after` that has to happen before the user runs it.
-   - **`for_everywhere` is `null`:** it could not be found out. Give the reason from `problems`, say that it can be run once that is fixed, and name each branch of these PRs that is among `kept`, with its `reason`.
+   - **`for_everywhere` is `null`:** it could not be found out. Give the reason from `problems`, say that it can be run once that is fixed and what `stayed` names is settled, and name each branch of these PRs that is among `kept`, with its `reason`.
    - **`for_everywhere` is empty:** it is not needed. Say so, and, when `kept_by_everywhere` is empty too, that the cleanup of these PRs is complete.
 
-   Name each branch in `kept_by_everywhere` with its `reason`, and say that `/harness:merged` keeps it too. Leave out the other `kept` branches.
+   Name each branch in `kept_by_everywhere` with its `reason`, and say that `/harness:merged` keeps it too. Leave out every other `kept` branch that none of these points asks for.
 
 ## Judge
 
