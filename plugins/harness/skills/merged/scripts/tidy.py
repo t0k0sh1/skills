@@ -10,10 +10,10 @@ worktree. With --after-merge it returns to the default branch only from the bran
 of one of these merged pull requests, and stays, without a pull, on a branch that
 somebody still works on; it deletes local branches only, except the
 `babysit/<number>` ones of a watch in another worktree, and refuses to run in a
-linked worktree. It lists under `left_on_origin` the branches of these pull requests
-that --everywhere would still delete, or null when GitHub or origin could not be read;
-one that could not be checked is under `kept`.
-Without a mode, it exits with an error and changes nothing.
+linked worktree. Under `for_everywhere` it lists what --everywhere would still do for
+the branches of these pull requests and what has to happen first, or null when that
+could not be found out, and under `kept_by_everywhere` those that --everywhere would
+keep too. Without a mode, it exits with an error and changes nothing.
 
 Acts on the repository of the current directory and its `origin` remote without
 asking, and prints what it did as JSON. A branch is deleted only when its work
@@ -41,6 +41,15 @@ LONG_LIVED_RE = re.compile(
 OWN_WORK_RE = re.compile(r"(commit|cherry-pick|revert|am)\b")
 SCP_URL_RE = re.compile(r"^(?:[^@/]+@)?([^:/]+):(?!//)(.+)$")
 WATCH_BRANCH_RE = re.compile(r"babysit/\d+")
+CHANGED = "it changed while it was being checked"
+JUDGED_AGAIN = (
+    ("could not be checked", "the error in `kept` is gone"),
+    ("deletion failed", "the error in `kept` is gone"),
+    ("it is checked out in a worktree", "that worktree is removed or on another branch"),
+    ("has an open PR", "GitHub shows no open PR for it"),
+    ("a babysit watch may still use it", "that watch has ended"),
+    (CHANGED, None),
+)
 JOBS = 8
 
 
@@ -162,6 +171,29 @@ class GitHub:
                 )
             )
         ]
+
+    def branches_of(self, numbers):
+        """Return the branches on origin that these PRs were opened from."""
+        names = set()
+        for number in numbers:
+            answers = [
+                execute(
+                    "gh",
+                    "pr",
+                    "view",
+                    str(number),
+                    "-R",
+                    repo,
+                    "--json",
+                    "headRefName,headRepositoryOwner",
+                )
+                for repo in self.defaults
+            ]
+            prs = [json.loads(done.stdout) for done in answers if done.returncode == 0]
+            if not prs:
+                raise CommandError(f"PR #{number} could not be read: {answers[0].stderr.strip()}")
+            names |= {pr["headRefName"] for pr in prs if self.from_origin(pr)}
+        return names
 
     def is_base(self, branch):
         return any(
@@ -427,7 +459,7 @@ def delete_local(rows, result):
             result["kept"].append(row)
             continue
         if heads("refs/heads/").get(row["branch"]) != row["sha"]:
-            result["kept"].append({**row, "reason": "it changed while it was being checked"})
+            result["kept"].append({**row, "reason": CHANGED})
             continue
         announce("local", row)
         try:
@@ -446,37 +478,61 @@ def split(where, verdicts, result):
     return doomed
 
 
-def left_on_origin(github, numbers, judge, others, result):
-    """Return the branches of these PRs that --everywhere would delete, and record the rest."""
-
-    def judge_watched(name, tip):
-        watched = any(
-            pr["number"] in numbers and github.from_origin(pr) for pr in github.prs_from(name)
-        )
-        return judge(name, tip) if watched else (False, None, None)
-
-    verdicts = [row for row in judge_all(judge_watched, others) if row[1][1]]
-    if not verdicts:
+def judge_left_on_origin(names, judge, others, result):
+    """Judge the branches of these names that origin still has, and delete none."""
+    watched = {name: tip for name, tip in others.items() if name in names}
+    if not watched:
         return []
-    refs = [f"refs/heads/{name}" for (name, _), _ in verdicts]
+    refs = [f"refs/heads/{name}" for name in watched]
     lines = run("git", "ls-remote", "origin", *refs).splitlines()
-    now = {
-        ref.removeprefix("refs/heads/"): tip for tip, ref in (line.split("\t") for line in lines)
-    }
-    left = []
-    for row in split("remote", [row for row in verdicts if row[0][0] in now], result):
-        if now[row["branch"]] == row["sha"]:
-            left.append(row["branch"])
-        else:
-            result["kept"].append({**row, "reason": "it changed while it was being checked"})
-    return left
+    now = {ref: tip for tip, ref in (line.split("\t") for line in lines)}
+    verdicts = []
+    for (name, tip), verdict in judge_all(judge, watched):
+        if f"refs/heads/{name}" in now:
+            moved = now[f"refs/heads/{name}"] != tip
+            verdicts.append(((name, tip), (False, CHANGED, None) if moved else verdict))
+    return split("remote", verdicts, result)
+
+
+def work_for_everywhere(names, default, main_oid, deletable, result):
+    """Return what --everywhere would still do for these branches, and what has to happen first."""
+    branch = run("git", "branch", "--show-current")
+    work = []
+    if result["stayed"] is None:
+        if branch != default or not contains("HEAD", main_oid):
+            fixed = ["what `problems` says about it is fixed"]
+            work.append({"does": f"switch to {default} and update it", "after": fixed})
+    elif branch in names:
+        work.append(
+            {
+                "does": f"switch to {default} and update it",
+                "after": [f"settled: {result['stayed']}"],
+            }
+        )
+    for row in deletable:
+        work.append({"does": f"delete {row['branch']} on origin", "after": []})
+    for row in result["kept"]:
+        if row["branch"] not in names:
+            continue
+        place = "on origin" if row["where"] == "remote" else "locally"
+        first = [after for text, after in JUDGED_AGAIN if text in row["reason"]][:1]
+        if not first:
+            result["kept_by_everywhere"].append(row)
+        elif (row["where"], row["branch"]) != ("local", branch):
+            after = [condition for condition in first if condition]
+            work.append({"does": f"judge {row['branch']} {place} again", "after": after})
+    if result["stayed"] and branch not in names:
+        for item in work:
+            item["after"].append(f"the work on {branch or 'the detached HEAD'} is done")
+    return work
 
 
 def tidy(github, default, local_only, after_merge, result):
     main_ref = f"refs/remotes/origin/{default}"
     main_oid = run("git", "rev-parse", main_ref)
     if after_merge:
-        result["left_on_origin"] = None
+        result["for_everywhere"] = None
+        result["kept_by_everywhere"] = []
         try:
             result["stayed"] = reason_to_stay(github, default, after_merge)
             if not result["stayed"]:
@@ -529,9 +585,9 @@ def tidy(github, default, local_only, after_merge, result):
         result,
     )
     if github and after_merge:
-        result["left_on_origin"] = left_on_origin(
-            github, after_merge, judge_on_origin, others, result
-        )
+        names = github.branches_of(after_merge) - {default}
+        deletable = judge_left_on_origin(names, judge_on_origin, others, result)
+        result["for_everywhere"] = work_for_everywhere(names, default, main_oid, deletable, result)
 
 
 def main():

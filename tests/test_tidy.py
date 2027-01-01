@@ -34,6 +34,8 @@ elif args[:2] == ["pr", "list"]:
     head, base = option("--head"), option("--base")
     print(json.dumps([pr for pr in state["prs"]
                       if head in (None, pr["headRefName"]) and base in (None, pr["baseRefName"])]))
+elif args[:2] == ["pr", "view"]:
+    print(json.dumps(next(pr for pr in state["prs"] if pr["number"] == int(args[2]))))
 elif args[0] == "api" and "user" in args:
     print("me")
 elif args[0] == "api" and any("protected=true" in arg for arg in args):
@@ -339,7 +341,7 @@ class TidyTest(unittest.TestCase):
         result = self.tidy("--after-merge", "1")
         self.assertEqual((result["problems"], result["stayed"]), ([], None))
         self.assertEqual(result["now_on"], "main")
-        self.assertEqual(result["left_on_origin"], ["done"])
+        self.assert_work(result, [("delete done on origin", [])])
         self.assert_branches(local=[], remote=["done"])
         self.assertEqual(
             self.git(self.work, "rev-parse", "main"), self.git(self.origin, "rev-parse", "main")
@@ -354,9 +356,9 @@ class TidyTest(unittest.TestCase):
         self.merge("done", "squash")
         self.git(self.server, "push", "--quiet", "origin", ":done")
         result = self.tidy("--after-merge", "2", "3")
-        self.assertEqual((result["problems"], result["left_on_origin"]), ([], []))
+        self.assertEqual(result["problems"], [])
+        self.assert_work(result, [], keeps=["theirs"])
         self.assertEqual(result["now_on"], "main")
-        self.assert_kept(result, "theirs", "remote", "someone else's merged PR")
         self.assert_branches(local=[], remote=["earlier", "theirs"])
 
     def test_after_merge_reports_commits_pushed_to_origin_after_the_merge(self):
@@ -366,7 +368,7 @@ class TidyTest(unittest.TestCase):
         self.commit(self.server, "late")
         self.git(self.server, "push", "--quiet", "origin", "late:done")
         result = self.tidy("--after-merge", "1")
-        self.assertEqual(result["left_on_origin"], [])
+        self.assert_work(result, [], keeps=["done"])
         self.assert_kept(result, "done", "remote", "commits that are not in its merged PR")
         self.assert_branches(local=[], remote=["done"])
 
@@ -382,7 +384,8 @@ class TidyTest(unittest.TestCase):
             FAKE_GH.replace("if args[:2] ==", f"exec({delete!r})\nif args[:2] ==", 1)
         )
         result = self.tidy("--after-merge", "1")
-        self.assertEqual((result["problems"], result["left_on_origin"]), ([], []))
+        self.assertEqual(result["problems"], [])
+        self.assert_work(result, [])
         self.assert_branches(local=[], remote=[])
 
     def test_after_merge_does_not_call_origin_clean_when_github_cannot_be_read(self):
@@ -390,8 +393,75 @@ class TidyTest(unittest.TestCase):
         self.merge("done", "squash")
         self.gh_down = True
         result = self.tidy("--after-merge", "1")
-        self.assertIsNone(result["left_on_origin"])
+        self.assertIsNone(result["for_everywhere"])
         self.assertIn("GitHub could not be read", result["problems"][0])
+
+    def merge_and_delete_on_origin(self, branch):
+        self.push_branch(branch)
+        self.merge(branch, "squash")
+        self.git(self.server, "push", "--quiet", "origin", f":{branch}")
+
+    def test_after_merge_says_which_worktree_holds_a_merged_branch(self):
+        self.merge_and_delete_on_origin("done")
+        self.git(self.work, "switch", "--quiet", "main")
+        self.git(self.work, "worktree", "add", "--quiet", str(self.tmp / "linked"), "done")
+        result = self.tidy("--after-merge", "1")
+        after = ["that worktree is removed or on another branch"]
+        self.assert_work(result, [("judge done locally again", after)])
+        self.git(self.work, "worktree", "remove", str(self.tmp / "linked"))
+        self.tidy("--everywhere")
+        self.assert_branches(local=[], remote=[])
+
+    def test_after_merge_needs_nothing_more_when_other_work_is_checked_out(self):
+        self.merge_and_delete_on_origin("done")
+        self.push_branch("other")
+        self.assert_work(self.tidy("--after-merge", "1"), [])
+
+    def test_after_merge_puts_what_is_left_after_other_work(self):
+        self.push_branch("done")
+        self.merge("done", "squash")
+        self.push_branch("other")
+        result = self.tidy("--after-merge", "1")
+        self.assert_work(result, [("delete done on origin", ["the work on other is done"])])
+
+    def test_after_merge_asks_to_settle_uncommitted_changes_first(self):
+        self.merge_and_delete_on_origin("done")
+        (self.work / "initial").write_text("mine")
+        after = ["settled: tracked files have uncommitted changes"]
+        self.assert_work(self.tidy("--after-merge", "1"), [("switch to main and update it", after)])
+
+    def test_after_merge_keeps_new_commits_like_everywhere_does(self):
+        self.merge_and_delete_on_origin("done")
+        self.commit(self.work, "unpushed")
+        result = self.tidy("--after-merge", "1")
+        after = ["settled: done has commits that are not in its merged PR"]
+        self.assert_work(result, [("switch to main and update it", after)], keeps=["done"])
+
+    def test_after_merge_reports_only_its_own_branch_that_could_not_be_checked(self):
+        for number, work in (
+            ("1", [("judge done locally again", ["the error in `kept` is gone"])]),
+            ("2", []),
+        ):
+            with self.subTest(number):
+                if number == "1":
+                    self.merge_and_delete_on_origin("done")
+                    self.merge_and_delete_on_origin("second")
+                    self.git(self.work, "switch", "--quiet", "main")
+                    (self.tmp / "bin/gh").write_text(
+                        FAKE_GH.replace(
+                            "if args[:2] ==",
+                            "if args[:2] == ['pr', 'list'] and option('--head') == 'done':\n"
+                            "    sys.exit('rate limit')\n"
+                            "if args[:2] ==",
+                            1,
+                        )
+                    )
+                self.assert_work(self.tidy("--after-merge", number), work)
+
+    def assert_work(self, result, work, keeps=()):
+        found = [(item["does"], item["after"]) for item in result["for_everywhere"]]
+        self.assertEqual(found, work, result)
+        self.assertEqual([row["branch"] for row in result["kept_by_everywhere"]], list(keeps))
 
     def assert_stays(self, branch, reason):
         head = self.git(self.work, "rev-parse", "HEAD")
@@ -433,6 +503,10 @@ class TidyTest(unittest.TestCase):
         (self.work / "notes").write_text("mine")
         result = self.tidy("--after-merge", "1")
         self.assertIn("could not switch to main", result["problems"][0])
+        fixed = ["what `problems` says about it is fixed"]
+        self.assertIn(
+            {"does": "switch to main and update it", "after": fixed}, result["for_everywhere"]
+        )
         self.assertEqual((self.work / "notes").read_text(), "mine")
 
     def test_after_merge_leaves_the_branches_of_another_watch(self):

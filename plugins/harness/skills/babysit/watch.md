@@ -71,15 +71,13 @@ Only when the watch of listed PRs ends in step 2, and at least one of them is me
 
 1. Run `python3 <dir of this file>/../merged/scripts/tidy.py --after-merge <number>...` with the merged PRs of this watch. From the branch of one of them it returns to the default branch and fast-forwards it. On any other branch, or when that branch has new commits or uncommitted changes, it stays and pulls nothing. Either way it deletes every other local branch whose work is known to be merged, also of PRs outside this watch. It changes nothing on origin. Never do by hand what it left undone.
 2. If it exits because this is a linked worktree, nothing was changed: tell the user to leave and remove the worktree and then run `/harness:merged` in the main checkout, which also deletes the merged branches on origin. On any other error, report it.
-3. Add to the report: the branch now checked out (`now_on`) with its head; the reason in `stayed`, when there is one; each deleted branch with its short SHA, so that `git branch <name> <sha>` restores it; every entry in `problems`; and each branch of a merged PR of this watch that is among `kept`, with its reason. Leave out the other `kept` branches.
-4. Say whether `/harness:merged` is still needed, from the JSON and never from a guess. Only the branches of the merged PRs that you passed in step 1 count. Name it for what is left for it to do:
-   - `left_on_origin` lists branches: it deletes them on origin.
-   - `stayed` says that the branch has new commits or uncommitted changes: once the user has settled those, it returns to the default branch.
-   - Such a branch is among `kept` because it could not be checked or deleted, changed meanwhile, or still had an open PR for GitHub; `left_on_origin` is `null`; or `problems` says that switching or updating failed: say what was not done, and that it can be run once the cause is gone.
+3. Add to the report: the branch now checked out (`now_on`) with its head; the reason in `stayed`, when there is one; each deleted branch with its short SHA, so that `git branch <name> <sha>` restores it; and every entry in `problems`.
+4. Say whether `/harness:merged` is still needed. The script has decided that; do not judge it yourself:
+   - **`for_everywhere` has entries:** it is needed. Say for each what it `does`, and everything in `after` that has to happen before the user runs it.
+   - **`for_everywhere` is `null`:** it could not be found out. Give the reason from `problems`, and say that it can be run once that is fixed.
+   - **`for_everywhere` is empty:** it is not needed. Say so, and, when `kept_by_everywhere` is empty too, that the cleanup is complete.
 
-   It switches to the default branch. When you name it, and `now_on` is neither that branch nor one of these, the user is on other work: add that it is to be run after that.
-
-   When none of these holds, say that the cleanup of these PRs is complete and that `/harness:merged` is not needed. If such a branch is among `kept` for any other reason, such as commits made after the merge, name the branch with the reason instead of calling the cleanup complete, and say that `/harness:merged` does not delete it either.
+   Name each branch in `kept_by_everywhere` with its `reason`, and say that `/harness:merged` keeps it too. Leave out the other `kept` branches.
 
 ## Judge
 
