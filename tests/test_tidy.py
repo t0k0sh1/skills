@@ -511,14 +511,15 @@ class TidyTest(unittest.TestCase):
         self.assertEqual(result["now_on"], "other")
         self.assert_work(result, [("delete done on origin", ["the work on other is done"])])
 
-    def test_after_merge_ignores_an_unrelated_branch_named_like_a_contributors(self):
+    def test_after_merge_does_not_call_a_rewritten_branch_of_a_contributor_done(self):
         self.merge_and_delete_on_origin("patch")
         self.prs[0]["headRepositoryOwner"] = {"login": "someone"}
         self.git(self.work, "switch", "--quiet", "main")
         self.git(self.work, "branch", "--quiet", "-D", "patch")
         self.git(self.work, "switch", "--quiet", "-c", "patch")
-        self.commit(self.work, "unrelated")
-        self.assert_work(self.tidy("--after-merge", "1"), [])
+        self.commit(self.work, "before-the-force-push")
+        self.git(self.work, "switch", "--quiet", "main")
+        self.assert_work(self.tidy("--after-merge", "1"), [], keeps=["patch"])
 
     def test_after_merge_counts_the_local_branch_of_a_pr_from_another_fork(self):
         self.merge_and_delete_on_origin("done")

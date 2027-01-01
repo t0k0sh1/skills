@@ -174,21 +174,13 @@ class GitHub:
         ]
 
     def heads_of(self, numbers, repo):
-        """Return the head branches of these PRs and whether each is on origin.
-
-        A branch of another fork counts only when the local one of its name holds its work.
-        """
-        heads_ = {}
+        """Return the head branches of these PRs and whether each is on origin."""
+        names = {}
         for number in numbers:
-            fields = "headRefName,headRefOid,headRepositoryOwner"
+            fields = "headRefName,headRepositoryOwner"
             pr = json.loads(run("gh", "pr", "view", str(number), "-R", repo, "--json", fields))
-            name, head = pr["headRefName"], pr["headRefOid"]
-            tip = heads("refs/heads/").get(name)
-            if self.from_origin(pr):
-                heads_[name] = True
-            elif tip and (contains(head, tip) or contains(tip, head)):
-                heads_.setdefault(name, False)
-        return heads_
+            names[pr["headRefName"]] = names.get(pr["headRefName"]) or self.from_origin(pr)
+        return names
 
     def is_base(self, branch):
         return any(
