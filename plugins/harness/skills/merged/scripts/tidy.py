@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Return to the default branch after a merge and delete the merged branches.
 
-Usage: tidy.py --everywhere | --local | --after-merge NUMBER...
+Usage: tidy.py --everywhere | --local | --after-merge NUMBER... [--repo OWNER/REPO]
 
 With --local it pulls the current branch, fast-forward only, and deletes local
 branches: it neither switches branches nor changes anything on a remote. With
@@ -10,7 +10,11 @@ worktree. With --after-merge it returns to the default branch only from the bran
 of one of these merged pull requests, and stays, without a pull, on a branch that
 somebody still works on; it deletes local branches only, except the
 `babysit/<number>` ones of a watch in another worktree, and refuses to run in a
-linked worktree. Without a mode, it exits with an error and changes nothing.
+linked worktree. Under `for_everywhere` it lists what --everywhere would still do for
+the branches of these pull requests and what has to happen first, or null when that
+could not be found out, and under `kept_by_everywhere` those that --everywhere would
+keep too. --repo names the repository of these pull requests when it is not origin,
+as for a fork. Without a mode, it exits with an error and changes nothing.
 
 Acts on the repository of the current directory and its `origin` remote without
 asking, and prints what it did as JSON. A branch is deleted only when its work
@@ -38,6 +42,15 @@ LONG_LIVED_RE = re.compile(
 OWN_WORK_RE = re.compile(r"(commit|cherry-pick|revert|am)\b")
 SCP_URL_RE = re.compile(r"^(?:[^@/]+@)?([^:/]+):(?!//)(.+)$")
 WATCH_BRANCH_RE = re.compile(r"babysit/\d+")
+CHANGED = "it changed while it was being checked"
+JUDGED_AGAIN = (
+    ("could not be checked", "this is solved: {reason}"),
+    ("deletion failed", "this is solved: {reason}"),
+    ("it is checked out in a worktree", "that worktree is removed or on another branch"),
+    ("has an open PR", "GitHub shows no open PR for it"),
+    ("a babysit watch may still use it", "that watch has ended"),
+    (CHANGED, None),
+)
 JOBS = 8
 
 
@@ -159,6 +172,15 @@ class GitHub:
                 )
             )
         ]
+
+    def heads_of(self, numbers, repo):
+        """Return the head branches of these PRs and whether each is on origin."""
+        names = {}
+        for number in numbers:
+            fields = "headRefName,headRepositoryOwner"
+            pr = json.loads(run("gh", "pr", "view", str(number), "-R", repo, "--json", fields))
+            names[pr["headRefName"]] = names.get(pr["headRefName"]) or self.from_origin(pr)
+        return names
 
     def is_base(self, branch):
         return any(
@@ -338,7 +360,7 @@ def switch_and_update(default, main_ref, result):
     fast_forward(main_ref)
 
 
-def reason_to_stay(github, default, numbers):
+def reason_to_stay(github, default, numbers, repo):
     """Return why the checkout must not leave its branch, or None."""
     branch = run("git", "branch", "--show-current")
     if branch == default:
@@ -348,7 +370,9 @@ def reason_to_stay(github, default, numbers):
     merged = [
         pr
         for pr in (github.prs_from(branch) if github else [])
-        if pr["number"] in numbers and pr["state"] == "MERGED"
+        if pr["number"] in numbers
+        and pr["repo"].lower() == repo.lower()
+        and pr["state"] == "MERGED"
     ]
     if not merged:
         return f"{branch} is not known to be the branch of a merged PR of this watch"
@@ -424,7 +448,7 @@ def delete_local(rows, result):
             result["kept"].append(row)
             continue
         if heads("refs/heads/").get(row["branch"]) != row["sha"]:
-            result["kept"].append({**row, "reason": "it changed while it was being checked"})
+            result["kept"].append({**row, "reason": CHANGED})
             continue
         announce("local", row)
         try:
@@ -443,12 +467,61 @@ def split(where, verdicts, result):
     return doomed
 
 
-def tidy(github, default, local_only, after_merge, result):
+def judge_left_on_origin(names, judge, others, result):
+    """Judge the branches of these names that origin still has, and delete none."""
+    watched = {name: tip for name, tip in others.items() if name in names}
+    if not watched:
+        return []
+    refs = [f"refs/heads/{name}" for name in watched]
+    lines = run("git", "ls-remote", "origin", *refs).splitlines()
+    now = {ref: tip for tip, ref in (line.split("\t") for line in lines)}
+    verdicts = []
+    for (name, tip), verdict in judge_all(judge, watched):
+        if f"refs/heads/{name}" in now:
+            moved = now[f"refs/heads/{name}"] != tip
+            verdicts.append(((name, tip), (False, CHANGED, None) if moved else verdict))
+    return split("remote", verdicts, result)
+
+
+def work_for_everywhere(names, default, main_oid, deletable, result):
+    """Return what --everywhere would still do for these branches, and what has to happen first."""
+    branch = run("git", "branch", "--show-current")
+    other_work = branch != default and branch not in names
+    work = []
+    first = None
+    if result["stayed"]:
+        first = f"settled: {result['stayed']}"
+    elif branch != default or not contains("HEAD", main_oid):
+        first = "what `problems` says about it is fixed"
+    if first and not other_work:
+        work.append({"does": f"switch to {default} and update it", "after": [first]})
+    for row in deletable:
+        work.append({"does": f"delete {row['branch']} on origin", "after": []})
+    for row in result["kept"]:
+        if row["branch"] not in names:
+            continue
+        place = "on origin" if row["where"] == "remote" else "locally"
+        first = [after for text, after in JUDGED_AGAIN if text in row["reason"]][:1]
+        if not first:
+            result["kept_by_everywhere"].append(row)
+        elif (row["where"], row["branch"]) != ("local", branch):
+            after = [text.format(reason=row["reason"]) for text in first if text]
+            work.append({"does": f"judge {row['branch']} {place} again", "after": after})
+    if other_work:
+        for item in work:
+            item["after"].append(f"the work on {branch or 'the detached HEAD'} is done")
+    return work
+
+
+def tidy(github, default, local_only, after_merge, repo, result):
     main_ref = f"refs/remotes/origin/{default}"
     main_oid = run("git", "rev-parse", main_ref)
     if after_merge:
+        result["stayed"] = None
+        result["for_everywhere"] = None
+        result["kept_by_everywhere"] = []
         try:
-            result["stayed"] = reason_to_stay(github, default, after_merge)
+            result["stayed"] = reason_to_stay(github, default, after_merge, repo)
             if not result["stayed"]:
                 switch_and_update(default, main_ref, result)
         except CommandError as error:
@@ -475,17 +548,12 @@ def tidy(github, default, local_only, after_merge, result):
                 "work until the fork is synced"
             )
         protected = github.protected_branches()
+
+    def judge_on_origin(name, tip):
+        return judge_remote(github, name, tip, remotes, protected)
+
     if github and not local_only:
-        delete_remote(
-            split(
-                "remote",
-                judge_all(
-                    lambda name, tip: judge_remote(github, name, tip, remotes, protected), others
-                ),
-                result,
-            ),
-            result,
-        )
+        delete_remote(split("remote", judge_all(judge_on_origin, others), result), result)
         on_remote = {row["branch"] for row in result["kept"]}
 
     locals_ = {name: tip for name, tip in heads("refs/heads/").items() if name != default}
@@ -503,6 +571,12 @@ def tidy(github, default, local_only, after_merge, result):
         ),
         result,
     )
+    if github and after_merge:
+        names = github.heads_of(after_merge, repo)
+        names.pop(default, None)
+        pushed = {name for name, on_origin in names.items() if on_origin}
+        deletable = judge_left_on_origin(pushed, judge_on_origin, others, result)
+        result["for_everywhere"] = work_for_everywhere(names, default, main_oid, deletable, result)
 
 
 def main():
@@ -525,7 +599,14 @@ def main():
         metavar="NUMBER",
         help="return from the branch of one of these merged PRs and delete only local branches",
     )
+    parser.add_argument(
+        "--repo",
+        metavar="OWNER/REPO",
+        help="the repository of the PRs of --after-merge, when it is not origin",
+    )
     args = parser.parse_args()
+    if args.repo and not args.after_merge:
+        parser.error("--repo goes with --after-merge only")
     after_merge = args.after_merge
     local_only = args.local or bool(after_merge)
     try:
@@ -543,9 +624,10 @@ def main():
         "deleted_remote": [],
         "kept": [],
     }
-    github = None
+    github = repo = None
     try:
         github = GitHub()
+        repo = f"{github.host}/{args.repo}" if args.repo else github.origin
         default = github.default
     except (CommandError, OSError) as error:
         result["problems"].append(
@@ -560,7 +642,7 @@ def main():
         sys.exit(f"nothing was changed: origin/{default} does not exist")
 
     try:
-        tidy(github, default, local_only, after_merge, result)
+        tidy(github, default, local_only, after_merge, repo, result)
     except CommandError as error:
         result["problems"].append(f"stopped partway: {error}")
     finally:
