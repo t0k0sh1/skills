@@ -1,4 +1,4 @@
-# Burndown: one pass
+# Fix issues: one pass
 
 Run this once per wake-up, and whenever a worker finishes. Read the approval and Rules sections of `SKILL.md` next to this file first; they apply here. Never wait inside a pass with `sleep` or a watch command. `burndown.py` is `scripts/burndown.py` next to this file.
 
@@ -79,7 +79,7 @@ Take a free worktree, and create it as step 4 of **Start** in `SKILL.md` says if
 
 Run `cd <worktree>` as a command of its own, and check with `pwd` that it holds, before each `Agent` call and also before each `SendMessage` that continues a worker. A worker runs in the directory that this session is in at that moment and stays there when the session moves on; one that is continued runs where the session is then, not where it ran before. The review skills read the diff from there: `security-review` takes no range, so that a worker started elsewhere reviews an empty diff or another worker's change. So start workers one by one, never two in the same message. Record each in `Workers` before the next one, and tell a continued worker which worktree it has now.
 
-Use the Agent tool with `general-purpose`, in the background, without a `model`, so that it runs on the session's model. One fresh agent per issue keeps the issues out of each other's context. The prompt gives: the absolute path of `worker.md` to read first, the repository, the default branch, the worktree, the run file and the `Owner` token, whether the run is gated, and the task (fix issue N, address the blockers of PR N, find the merge at fault with the suspects and the failed checks, or revert PR N, or several, with their merge commits and merge method). For a PR, tell it to run `burndown.py pr` itself instead of pasting findings; only the findings of a review in the session, which are not on GitHub, go into the prompt.
+Use the Agent tool with `general-purpose`, in the background, without a `model`, so that it runs on the session's model. One fresh agent per issue keeps the issues out of each other's context. The `description`, which the user sees while the worker runs, is `fix-issues: ` and the task with its number: `issue #<N>`, `PR #<N>`, `revert PR #<N>`, or `find the merge at fault`. The prompt gives: the absolute path of `worker.md` to read first, the repository, the default branch, the worktree, the run file and the `Owner` token, whether the run is gated, and the task (fix issue N, address the blockers of PR N, find the merge at fault with the suspects and the failed checks, or revert PR N, or several, with their merge commits and merge method). For a PR, tell it to run `burndown.py pr` itself instead of pasting findings; only the findings of a review in the session, which are not on GitHub, go into the prompt.
 
 When it finishes, take it out of `Workers`, and check its result before recording it:
 

@@ -1,4 +1,4 @@
-# Burndown worker
+# Fix issues: worker
 
 You handle one issue or one PR, alone, in the worktree you were given. Nobody answers questions while you work. Follow the repository's own instructions (`CLAUDE.md`, `CONTRIBUTING.md`) for code, checks, and changelog; where they say to ask the user, put the question on the issue as described below.
 
