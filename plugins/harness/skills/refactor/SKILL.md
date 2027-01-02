@@ -21,7 +21,7 @@ The level is the first argument when that is exactly `light` or `deep`; the rest
 | Lenses | Reuse, Simplification, Efficiency, Altitude | all seven |
 | Reach | stays within the present modules, types, and function boundaries, except for extracting or inlining a local helper | may move them |
 | Approval | none, except for the comment pass when you started this skill yourself in existing-code mode | needed in existing-code mode |
-| Behavior check | the project's existing checks, and reading each edit against the old code | a pin for every behavior a unit could change, apart from repeated edits to tests (step 4) |
+| Behavior check | the project's existing checks, and reading each edit against the old code | a pin for every behavior a unit could change, apart from what step 4 leaves to reading in test code |
 | Comments | the pass in `comments.md` | the same |
 
 Where a step differs by level, it says so. At `light`, list a candidate that needs more than its reach in the report as work for `deep`, and do not start `deep` yourself.
@@ -104,8 +104,11 @@ Finish this step before the first structural edit.
 3. For each behavior without a test, write one through the public interface, in the project's own test setup. The expected value is what the code returns today. When the output is large or there is no test setup, use a script in the temporary directory that records the current output for fixed inputs, so it can be compared later.
 4. Check that each pin can fail, one behavior at a time: take a snapshot, break the behavior on purpose, see the pin fail, and reverse the break before doing anything else.
 5. In test code, do this in place of items 3 and 4. Take each test that a unit changes, merges, or deletes, directly or through a shared helper or fixture. For each behavior that a touched statement checks, or sets up the case for, break that behavior in the production code, see the test fail because of it, reverse the break, and record the break with each test or case that failed. One break may serve several tests. Also read each edit as **Reading a test edit** below says, because a break does not show state that leaks between tests. When the same edit repeats over too many tests to break every behavior, do the breaks for at least one test of each kind of edit and leave the others to reading alone.
+   - A break must change only the behavior it is for. One that also trips another check of the unit's tests still makes them fail after the touched check got looser, so it hides that.
+   - When the touched statement is a check in a test that has others, confirm it: with the break in, the old test must pass once the touched check is taken out. Reverse both edits. If the test still fails, by an assertion or an exception, choose a narrower break, such as changing one value where the code returns it.
+   - When no break trips that check alone, record the narrowest one and leave to reading whether the check got looser.
 
-The step is done when every behavior on the list has a pin that passes now and has been seen to fail, apart from the tests that item 5 leaves to reading. If a behavior cannot be pinned, leave out the units that touch it and report them with the reason.
+The step is done when every behavior on the list has a pin that passes now and has been seen to fail, apart from the tests and checks that item 5 leaves to reading. If a behavior cannot be pinned, leave out the units that touch it and report them with the reason.
 
 **Reading a test edit**, at both levels: compare the old and the new form, and keep the edit only when both hold:
 
@@ -139,7 +142,7 @@ Read `comments.md` in full and carry it out for the scope. It comes after the un
 ## Report
 
 - What changed: the level, and each unit kept, with what disappeared.
-- Evidence: the result of the final run against the baseline. At `deep`, also the pins used and which of them are new, and the tests left to reading; at `light`, the units that no test covers and those in test code, which rest on reading alone.
+- Evidence: the result of the final run against the baseline. At `deep`, also the pins used and which of them are new, and the tests and checks left to reading; at `light`, the units that no test covers and those in test code, which rest on reading alone.
 - Comments: what `comments.md` asks the report to contain.
 - Units reversed or left out, each with the reason. At `light`, name the ones that are work for `/harness:refactor deep`, with their `file:line`.
 - Bugs and missing features found, with `file:line`, unfixed.
